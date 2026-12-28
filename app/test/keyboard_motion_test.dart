@@ -1,12 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:netmap/map/map_painter.dart';
+import 'package:netmap/map/map_parts.dart';
 
 import 'harness.dart';
-
-MapPainter painter(WidgetTester t) =>
-    t.widget<CustomPaint>(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is MapPainter)).painter! as MapPainter;
 
 void main() {
   testWidgets('Tab reaches the toolbar, Enter follows it', (t) async {
@@ -27,7 +24,7 @@ void main() {
 
   testWidgets('the map is drawn at once, without an entry animation', (t) async {
     await pumpApp(t);
-    expect(painter(t).layout.nodes, isNotEmpty);
+    expect(find.byType(MapCell), findsNWidgets(12));
     expect(t.binding.hasScheduledFrame, isFalse);
   });
 

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:netmap/map/map_state.dart';
 import 'package:netmap/map/map_view.dart';
 import 'package:netmap/pages/device_detail.dart';
 import 'package:netmap/pages/devices_page.dart';
@@ -29,16 +30,19 @@ void main() {
     expect(find.byType(DevicesPage), findsNothing);
     expect(find.byType(DeviceDetail), findsOneWidget);
     expect(find.text('Dettagli tecnici'), findsOneWidget);
+    // (it fades in)
+    await t.pump(const Duration(milliseconds: 100));
     await t.tap(find.descendant(of: find.byType(DeviceDetail), matching: find.bySemanticsLabel('Chiudi')));
     await t.pump();
     expect(find.byType(DeviceDetail), findsNothing);
     sem.dispose();
   });
 
-  testWidgets('on a phone the device takes the sheet', (t) async {
+  testWidgets('on a phone the device takes the page', (t) async {
     final sem = t.ensureSemantics();
     await pumpApp(t, size: const Size(390, 844));
     t.semantics.tap(find.semantics.byLabel(RegExp(r'^carol-pc,')));
+    await t.pump();
     await t.pump();
     expect(find.byType(DeviceDetail), findsOneWidget);
     expect(find.text('Ciao Alice'), findsNothing);
@@ -49,7 +53,7 @@ void main() {
     await pumpApp(t);
     // focus the map, then use the arrows
     final map = find.byType(MapView);
-    final focus = Focus.of(t.element(find.descendant(of: map, matching: find.byType(InteractiveViewer))));
+    final focus = Focus.of(t.element(find.descendant(of: map, matching: find.byType(MapWorld))));
     focus.requestFocus();
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
