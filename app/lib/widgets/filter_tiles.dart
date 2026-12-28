@@ -29,7 +29,8 @@ class FilterTiles<T> extends StatelessWidget {
           final scale = MediaQuery.textScalerOf(context).scale(1);
           final least = scale * (row && scale <= 1.3 ? 78 : 92);
           final room = (box.maxWidth / least).floor().clamp(1, items.length);
-          final columns = row ? room : room.clamp(1, 3);
+          // four stand two by two: three and one would leave a hole
+          final columns = row ? room : room.clamp(1, items.length == 4 ? 2 : 3);
           final rows = (items.length / columns).ceil();
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -41,8 +42,9 @@ class FilterTiles<T> extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: Gaps.segment,
                     children: [
-                      for (var i = r * columns; i < (r + 1) * columns; i++)
-                        Expanded(child: i < items.length ? _tile(context, i, columns, row ? 12 : 16) : const SizedBox()),
+                      // a last row with fewer of them is as wide as the others
+                      for (var i = r * columns; i < (r + 1) * columns && i < items.length; i++)
+                        Expanded(child: _tile(context, i, columns, row ? 12 : 16)),
                     ],
                   ),
                 ),

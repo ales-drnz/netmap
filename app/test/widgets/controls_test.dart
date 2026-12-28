@@ -201,6 +201,22 @@ void main() {
       sem.dispose();
     });
 
+    testWidgets('no hole: four are two by two, the last row is always full', (t) async {
+      for (final (n, first) in [(4, 2), (5, 3)]) {
+        await host(
+          t,
+          FilterTiles(
+            items: items(n: n),
+            value: 'all',
+            onChanged: (_) {},
+          ),
+        );
+        final tiles = [for (var i = 0; i < n; i++) t.getRect(find.byType(Pressable).at(i))];
+        expect(tiles.where((r) => r.top == tiles.first.top), hasLength(first));
+        expect(tiles.last.right, tiles[first - 1].right);
+      }
+    });
+
     testWidgets('one row in a medium window', (t) async {
       await host(
         t,
