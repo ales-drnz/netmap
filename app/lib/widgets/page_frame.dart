@@ -47,7 +47,16 @@ class PageFrame extends ConsumerWidget {
       if (showTitle)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
-          child: Semantics(container: true, header: true, child: Text(title, style: g.expanded ? AppText.word : AppText.wordNarrow)),
+          child: Semantics(
+            container: true,
+            header: true,
+            // one word: with very large text it gets smaller rather than broken
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(title, style: g.expanded ? AppText.word : AppText.wordNarrow),
+            ),
+          ),
         ),
       if (ProblemBanner.shown(ref))
         const Padding(
