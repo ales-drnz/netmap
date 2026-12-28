@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/addresses.dart';
 import '../data/live.dart';
 import '../data/model.dart';
 import '../data/status.dart';
@@ -25,8 +26,11 @@ import '../widgets/tone_block.dart';
 import 'device_detail.dart';
 
 class DevicesPage extends ConsumerStatefulWidget {
-  const DevicesPage({super.key, this.selected});
+  const DevicesPage({super.key, this.selected, this.filter});
   final String? selected;
+
+  /// from the address, when the page opens
+  final DeviceStatus? filter;
 
   @override
   ConsumerState<DevicesPage> createState() => _DevicesPageState();
@@ -34,7 +38,10 @@ class DevicesPage extends ConsumerStatefulWidget {
 
 class _DevicesPageState extends ConsumerState<DevicesPage> {
   final _query = TextEditingController();
-  DeviceStatus? _filter;
+  late DeviceStatus? _filter = widget.filter;
+
+  /// the list, or a device beside it or in its place, with the filter
+  String _address([String? id]) => filteredAddress(id == null ? '/devices' : '/devices/$id', _filter);
 
   @override
   void dispose() {
@@ -64,17 +71,19 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
         key: ValueKey(id),
         title: l.navDevices,
         showTitle: false,
-        lead: const _Back(),
+        lead: _Back(to: _address()),
         content: [Arrive(child: DeviceDetail(id: id))],
       );
     }
 
     // wide, nothing chosen: show yourself (or the first device), so the pane is never empty
-    final selected = widget.selected ?? (wide ? net.me?.id ?? net.devices.firstOrNull?.id : null);
+    // (while it may still be known who you are, nobody else)
+    final waiting = ref.watch(liveProvider.select((s) => s.waitingForMe));
+    final selected = widget.selected ?? (wide ? net.me?.id ?? (waiting ? null : net.devices.firstOrNull?.id) : null);
     if (selected != widget.selected) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // it takes the place of /devices in the history: "back" would only come here again
-        if (context.mounted) Router.neglect(context, () => context.go('/devices/$selected'));
+        if (context.mounted) Router.neglect(context, () => context.go(_address(selected)));
       });
     }
 
@@ -82,10 +91,10 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
     final groups = [
       for (final p in net.people)
         if (p.devices.where((d) => _match(d, q)).toList() case final ds when ds.isNotEmpty)
-          _Person(key: ValueKey(p.key), name: p.label, devices: ds, me: net.me?.id, selected: selected),
+          _Person(key: ValueKey(p.key), name: p.label, devices: ds, me: net.me?.id, selected: selected, address: _address),
     ];
     return PageFrame(
-      key: wide ? null : const PageStorageKey('devices'),
+      route: '/devices',
       title: l.navDevices,
       contentKey: ValueKey(selected),
       pane: [
@@ -129,7 +138,11 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
               if (counts.of(s) > 0 || s == _filter) (value: s, word: l.status(s), count: counts.of(s), status: s),
           ],
           value: _filter,
-          onChanged: (s) => setState(() => _filter = s),
+          onChanged: (s) {
+            setState(() => _filter = s);
+            // it takes the place of the one before: back does not go through them
+            Router.neglect(context, () => context.go(_address(widget.selected)));
+          },
         ),
       ],
     );
@@ -139,9 +152,12 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
 /// A person and their devices. One child of the page's list, so that only the
 /// people in view are built.
 class _Person extends StatelessWidget {
-  const _Person({super.key, required this.name, required this.devices, this.me, this.selected});
+  const _Person({super.key, required this.name, required this.devices, required this.address, this.me, this.selected});
   final String name;
   final List<Device> devices;
+
+  /// of a device
+  final String Function(String id) address;
 
   /// the ids of your own device and of the open one
   final String? me;
@@ -181,7 +197,7 @@ class _Person extends StatelessWidget {
               device: d,
               you: d.id == me,
               selected: d.id == selected,
-              onPressed: () => context.go('/devices/${d.id}'),
+              onPressed: () => context.go(address(d.id)),
             ),
         ],
       ),
@@ -191,7 +207,8 @@ class _Person extends StatelessWidget {
 
 /// From the page of one device to the list.
 class _Back extends StatelessWidget {
-  const _Back();
+  const _Back({required this.to});
+  final String to;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -202,7 +219,7 @@ class _Back extends StatelessWidget {
       child: Transform.translate(
         offset: const Offset(-12, 0),
         child: Pressable(
-          onPressed: () => context.go('/devices'),
+          onPressed: () => context.go(to),
           padding: const EdgeInsets.fromLTRB(12, 8, 20, 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,

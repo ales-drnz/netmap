@@ -77,6 +77,12 @@ extension MoreWords on L {
     return durYears((d / 365).round());
   }
 
+  /// the paths of a device, as far as they are known: how many answer, how many
+  /// do not ([broken] comes from the metrics, which may be off), over what
+  String paths(int active, int? broken, int? family) => active == 0 && (broken ?? 0) == 0
+      ? dtPathsNone
+      : [dtPathsActive(active), if (broken != null) dtPathsBroken(broken), if (family != null) 'IPv$family'].join(', ');
+
   /// "98,7 %" / "98.7%"
   String pct(double v, {int digits = 1}) =>
       NumberFormat.decimalPercentPattern(locale: localeName, decimalDigits: v >= .999 || v == 0 ? 0 : digits).format(v);
@@ -100,7 +106,8 @@ extension MoreWords on L {
     final today = DateTime(now.year, now.month, now.day);
     final dd = DateTime(d.year, d.month, d.day);
     if (dd == today) return this.today;
-    if (dd == today.subtract(const Duration(days: 1))) return yesterday;
+    // (not 24 hours before: a day in which the clocks change has 23 or 25)
+    if (dd == DateTime(now.year, now.month, now.day - 1)) return yesterday;
     return DateFormat.MMMMEEEEd(localeName).format(d);
   }
 

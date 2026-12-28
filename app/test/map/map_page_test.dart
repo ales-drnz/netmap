@@ -1,6 +1,7 @@
 // The map on its page: what moves and what does not, the mouse, the keyboard,
 // narrow windows, old data.
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -321,6 +322,82 @@ void main() {
       expect(t.getRect(shape('alice-pc')).width, width);
     });
 
+    testWidgets('the keys of the browser are left to it: Ctrl, Cmd or Alt with + - 0 and the arrows', (t) async {
+      await pumpApp(
+        t,
+        size: desktop,
+        locale: en,
+        live: live(smallNetwork(now: fixtureNow)),
+      );
+      final c = containerOf(t);
+      final v = t.widget<MapView>(find.byType(MapView)).viewport;
+      focusMap(t);
+      await t.pump();
+      await keys(t, [LogicalKeyboardKey.arrowRight]);
+      final at = c.read(selectedDeviceProvider);
+      for (final held in [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft]) {
+        await t.sendKeyDownEvent(held);
+        for (final k in [
+          LogicalKeyboardKey.equal,
+          LogicalKeyboardKey.numpadAdd,
+          LogicalKeyboardKey.minus,
+          LogicalKeyboardKey.digit0,
+          LogicalKeyboardKey.arrowLeft,
+          LogicalKeyboardKey.arrowRight,
+          LogicalKeyboardKey.arrowDown,
+        ]) {
+          expect(await t.sendKeyEvent(k), isFalse, reason: '${held.keyLabel} ${k.keyLabel}');
+        }
+        await t.sendKeyUpEvent(held);
+        await t.pump();
+        expect(v.moved, isFalse);
+        expect(c.read(selectedDeviceProvider), at);
+      }
+      // "+" is Shift and "=" on many keyboards
+      await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      expect(await t.sendKeyEvent(LogicalKeyboardKey.add, physicalKey: PhysicalKeyboardKey.equal), isTrue);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(v.moved, isTrue);
+      await t.pump();
+    });
+
+    testWidgets('the words of the lanes and of the hub are never drawn under 12 px, also with 200 devices', (t) async {
+      final nodes = bigSnapshot(extra: 80).nodes;
+      expect(nodes.length, greaterThan(200));
+      for (final size in [const Size(1280, 800), const Size(1080, 800), const Size(1440, 900), const Size(1920, 1080)]) {
+        for (final locale in [en, const Locale('it')]) {
+          await t.pumpWidget(const SizedBox());
+          await pumpApp(
+            t,
+            size: size,
+            locale: locale,
+            live: LiveState(snap: bigSnapshot(extra: 80), me: fixtureMe, receivedAt: fixtureNow - 3000),
+          );
+          double drawn(Element e) {
+            final text = e.renderObject! as RenderParagraph;
+            return text.text.style!.fontSize! * text.getTransformTo(null).entry(0, 0);
+          }
+
+          final words = find.descendant(
+            of: find.byWidgetPredicate((w) => w is LaneHead || w.key == const ValueKey('hub name')),
+            matching: find.byType(RichText),
+          );
+          expect(words, findsAtLeast(10));
+          for (final e in words.evaluate()) {
+            final text = (e.widget as RichText).text.toPlainText();
+            // (the icons are drawn as text too)
+            if (text.length == 1 && text.codeUnitAt(0) > 0xe000) continue;
+            expect(drawn(e), greaterThanOrEqualTo(12), reason: '$size $locale $text');
+          }
+          // and all of it is in the window
+          final area = Rect.fromLTRB(0, 119.9, size.width, size.height - 23.9);
+          for (final r in find.byType(MapCell).evaluate().map((e) => t.getRect(find.byElementPredicate((x) => x == e)))) {
+            expect(area.contains(r.topLeft) && area.contains(r.bottomRight), isTrue, reason: '$size $r');
+          }
+        }
+      }
+    });
+
     testWidgets('Escape from inside the open device closes it and goes back to the map', (t) async {
       await pumpApp(
         t,
@@ -454,6 +531,30 @@ void main() {
         containerOf(t).read(showDotsProvider.notifier).toggle();
       }
     });
+  });
+
+  testWidgets('narrow: back from a device finds the map where it was', (t) async {
+    for (final size in [phone, const Size(768, 1024)]) {
+      await t.pumpWidget(const SizedBox());
+      await pumpApp(
+        t,
+        size: size,
+        locale: en,
+        live: live(bigNetwork(now: fixtureNow)),
+      );
+      ScrollPosition position() => t.state<ScrollableState>(find.byType(Scrollable).first).position;
+      await t.drag(find.byType(ListView), const Offset(0, -500));
+      await t.pump(const Duration(seconds: 1));
+      final at = position().pixels;
+      expect(at, greaterThan(300));
+      await t.tapAt(t.getCenter(shape(world(t).layout.cells.firstWhere((c) => t.getCenter(shape(c.device.id)).dy > 300).device.id)));
+      await settle(t);
+      expect(find.byType(DeviceDetail), findsOneWidget);
+      expect(position().pixels, 0);
+      await browserAt(t, '/');
+      expect(find.byType(NarrowMap), findsOneWidget);
+      expect(position().pixels, at);
+    }
   });
 
   testWidgets('old data: dashed lines, and the banner', (t) async {

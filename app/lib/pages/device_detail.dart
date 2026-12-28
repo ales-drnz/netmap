@@ -1,6 +1,8 @@
 // A device: its link, owner and a few numbers (speed, last seen, availability
 // over 24 hours), then the technical details (addresses, versions, paths,
 // latency over time, packets, recent events), all shown at once.
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,15 +40,7 @@ class DeviceDetail extends ConsumerWidget {
     final net = ref.watch(networkProvider);
     final l = L.of(context);
     final d = net == null ? null : net.byId(id) ?? _hub(net, l);
-    if (net == null || d == null) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: NoDevice(id)),
-          if (onClose != null) IconAction(icon: Symbols.close_rounded, tooltip: l.close, onPressed: onClose),
-        ],
-      );
-    }
+    if (net == null || d == null) return NoDevice(id);
     final n = d.node;
     final history = _history(context, d, net);
     final technical = _Technical(device: d, net: net);
@@ -229,7 +223,9 @@ class _Figures extends StatelessWidget {
     final large = wide ? AppText.statWide : AppText.stat;
     final padding = wide ? const EdgeInsets.fromLTRB(24, 16, 24, 20) : const EdgeInsets.all(16);
 
-    Widget part(int i, Axis axis) {
+    /// [labels]: the height of the tallest label beside this one, so that the
+    /// numbers start on the same line
+    Widget part(int i, Axis axis, {double labels = 0}) {
       final f = figures[i];
       return Semantics(
         container: true,
@@ -238,18 +234,14 @@ class _Figures extends StatelessWidget {
           padding: padding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            spacing: 8,
             children: [
-              Text(f.label, style: small),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (f.since case final t?) ClockText((l, now) => l.ago(t, now), style: large) else Text(f.value, style: large),
-                  if (f.note != null) Text(f.note!, style: small.copyWith(height: 20 / 13)),
-                ],
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: labels),
+                child: Text(f.label, style: small),
               ),
+              const SizedBox(height: 8),
+              if (f.since case final t?) ClockText((l, now) => l.ago(t, now), style: large) else Text(f.value, style: large),
+              if (f.note != null) Text(f.note!, style: small.copyWith(height: 20 / 13)),
             ],
           ),
         ),
@@ -259,13 +251,16 @@ class _Figures extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final room = (box.maxWidth - Gaps.segment * (figures.length - 1)) / figures.length - padding.horizontal;
-        final fits = figures.every((f) => _longestWord(context, f.label, small) <= room && _longestWord(context, f.value, large) <= room);
+        final fits = figures.every(
+          (f) => _measure(context, f.label, small).longestWord <= room && _measure(context, f.value, large).longestWord <= room,
+        );
+        final labels = figures.fold(0.0, (h, f) => math.max(h, _measure(context, f.label, small, room).height));
         return fits
             ? IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: Gaps.segment,
-                  children: [for (var i = 0; i < figures.length; i++) Expanded(child: part(i, Axis.horizontal))],
+                  children: [for (var i = 0; i < figures.length; i++) Expanded(child: part(i, Axis.horizontal, labels: labels))],
                 ),
               )
             : Blocks(gap: Gaps.segment, children: [for (var i = 0; i < figures.length; i++) part(i, Axis.vertical)]);
@@ -273,15 +268,16 @@ class _Figures extends StatelessWidget {
     );
   }
 
-  double _longestWord(BuildContext context, String text, TextStyle style) {
+  /// [text] as it is drawn, in lines as long as [room]
+  ({double longestWord, double height}) _measure(BuildContext context, String text, TextStyle style, [double room = double.infinity]) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.minIntrinsicWidth;
+    )..layout(maxWidth: math.max(0, room));
+    final size = (longestWord: painter.minIntrinsicWidth, height: painter.height);
     painter.dispose();
-    return width;
+    return size;
   }
 }
 
@@ -362,7 +358,7 @@ class _Technical extends StatelessWidget {
                   _ => l.dtViaInternet,
                 },
               ),
-            if (n.paths != null) FactRow(label: l.dtPaths, value: l.dtPathsValue(n.paths!, n.pathsDead ?? 0, n.family ?? 4)),
+            if (n.paths != null) FactRow(label: l.dtPaths, value: l.paths(n.paths!, n.pathsDead, n.family)),
             if (device.online && idle != null)
               FactRow(
                 label: l.dtLastPacket,

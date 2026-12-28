@@ -26,7 +26,7 @@ class MapPage extends ConsumerWidget {
     if (WindowSize.of(context) == WindowSize.expanded) {
       return Title(title: '$title · Netmap', color: context.colors.primary, child: const _WideMap());
     }
-    return PageFrame(title: title, showTitle: false, pane: const [HomeBlocks()], content: const [NarrowMap()]);
+    return PageFrame(route: '/', title: title, showTitle: false, pane: const [HomeBlocks()], content: const [NarrowMap()]);
   }
 }
 

@@ -8,6 +8,7 @@ import '../data/live.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import '../widgets/nav_toolbar.dart';
+import '../widgets/page_frame.dart';
 import 'menu_panel.dart';
 
 const _routes = ['/', '/devices', '/activity', '/network'];
@@ -42,6 +43,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (refocus) _more.requestFocus();
   }
 
+  /// the browser's back button, too, leaves the menu behind
+  @override
+  void didUpdateWidget(AppShell old) {
+    super.didUpdateWidget(old);
+    if (old.location != widget.location) _menu = false;
+  }
+
   @override
   void dispose() {
     _more.dispose();
@@ -63,6 +71,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       selected: _selected,
       onSelected: (i) {
         _close();
+        // Another page opens from its start; only the map is found where it
+        // was, and what the browser's back button leads to.
+        if (i != 0 && i != _selected) ref.invalidate(placeProvider(_routes[i]));
         context.go(_routes[i]);
       },
       menuOpen: _menu,

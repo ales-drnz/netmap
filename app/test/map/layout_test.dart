@@ -58,6 +58,7 @@ String meId(List<Person> people) => people.first.devices.first.id;
 
 final Map<String, MapLayout Function(List<Lane>)> places = {
   'wide': (l) => wide(l, 1440, 900),
+  'wide, dots smaller than theirs': (l) => wide(l, 1080, 700),
   'tablet': (l) => layoutNarrow(l, 720, text, phone: false),
   'phone': (l) => layoutNarrow(l, 358, text, phone: true),
   'phone, dots': (l) => layoutNarrow(l, 358, text, phone: true, dots: true),
@@ -183,7 +184,22 @@ void main() {
       }
     });
 
-    test('only what does not fit even as dots is drawn smaller', () {
+    test('what does not fit even as dots has smaller dots, and lanes as large as ever', () {
+      final lanes = lanesOf(network(90));
+      for (final (w, h) in [(1080.0, 700.0), (1080.0, 800.0), (1280.0, 700.0)]) {
+        final l = wide(lanes, w, h);
+        expect(stepsOf(l).values.toSet(), {LaneStep.dots});
+        expect(homeScale(l, areaOf(w, h)), 1, reason: '$w $h');
+        expect(l.cells.first.scale, lessThan(1), reason: '$w $h');
+        // still 12 px at least
+        expect(l.cells.first.scale * LaneStep.dots.shape, greaterThan(12), reason: '$w $h');
+        expect(l.cells.first.rect.width, moreOrLessEquals(l.cells.first.scale * LaneStep.dots.cell));
+        expect(l.lanes.map((b) => b.head.width).toSet(), {136});
+      }
+      expect(wide(lanes, 1920, 1080).cells.first.scale, 1);
+    });
+
+    test('all of it is drawn smaller only where the lanes themselves are too tall', () {
       final people = network(120);
       final l = wide(lanesOf(people), 1080, 600);
       expect(stepsOf(l).values.toSet(), {LaneStep.dots});

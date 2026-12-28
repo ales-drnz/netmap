@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,12 +46,40 @@ class FixedLocale extends LocaleNotifier {
   Locale? build() => locale;
 }
 
+/// The address bar: what the browser is told, and whether it takes the place of
+/// the last one.
+List<(String, bool)> addresses(WidgetTester t) {
+  final out = <(String, bool)>[];
+  t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.navigation, (call) async {
+    if (call.method == 'routeInformationUpdated') {
+      final a = call.arguments as Map;
+      out.add((a['uri'] as String, a['replace'] as bool));
+    }
+    return null;
+  });
+  addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.navigation, null));
+  return out;
+}
+
+/// The browser's back button, which leads to [address].
+Future<void> browserAt(WidgetTester t, String address) async {
+  await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.navigation.name,
+    const JSONMethodCodec().encodeMethodCall(MethodCall('pushRouteInformation', {'location': address, 'state': null})),
+    (_) {},
+  );
+  await t.pump();
+  await t.pump(const Duration(seconds: 1));
+}
+
+/// Pumps the app on [live], or on what [api] answers. ([frame]: around it.)
 Future<void> pumpApp(
   WidgetTester t, {
   Size size = const Size(1280, 800),
   Locale locale = const Locale('it'),
   ThemeMode theme = ThemeMode.light,
   LiveState? live,
+  Api? api,
   String location = '/',
   Widget Function(Widget app)? frame,
 }) async {
@@ -59,7 +88,10 @@ Future<void> pumpApp(
   addTearDown(t.view.reset);
   final app = ProviderScope(
     overrides: [
-      liveProvider.overrideWith(() => FakeLive(live ?? LiveState(snap: fixtureSnapshot, me: fixtureMe, receivedAt: fixtureNow - 3000))),
+      if (api == null)
+        liveProvider.overrideWith(() => FakeLive(live ?? LiveState(snap: fixtureSnapshot, me: fixtureMe, receivedAt: fixtureNow - 3000)))
+      else
+        apiProvider.overrideWithValue(api),
       clockProvider.overrideWith(FixedClock.new),
       themeModeProvider.overrideWith(() => FixedTheme(theme)),
       localeProvider.overrideWith(() => FixedLocale(locale)),
@@ -197,7 +229,7 @@ LiveState noServiceLive() {
   final me = s.nodes.firstWhere((n) => n.name == 'alice-pc-3');
   return LiveState(
     snap: s,
-    me: WhoAmI(ip: me.ips.first, name: me.name, id: me.id),
+    me: WhoAmI(ip: me.ips.first, id: me.id),
     receivedAt: fixtureNow - 3000,
   );
 }

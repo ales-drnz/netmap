@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/addresses.dart';
 import '../data/api.dart';
 import '../data/live.dart';
 import '../data/model.dart';
@@ -54,29 +55,25 @@ final activityProvider = Provider<ActivityLog?>((ref) {
   return net == null ? null : ActivityLog(net.snap);
 });
 
-class ActivityPage extends ConsumerStatefulWidget {
+class ActivityPage extends ConsumerWidget {
   const ActivityPage({super.key, this.filter});
+
+  /// from the address
   final EventFilter? filter;
 
   @override
-  ConsumerState<ActivityPage> createState() => _ActivityPageState();
-}
-
-class _ActivityPageState extends ConsumerState<ActivityPage> {
-  late EventFilter? _filter = widget.filter;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final net = ref.watch(networkProvider);
     final log = ref.watch(activityProvider);
     final l = L.of(context);
     if (net == null || log == null) return PageLoading(title: l.navActivity);
     final today = ref.watch(todayProvider);
-    final days = log.days(_filter);
-    final showPending = log.pending.isNotEmpty && (_filter == null || _filter == EventFilter.join);
+    final days = log.days(filter);
+    final showPending = log.pending.isNotEmpty && (filter == null || filter == EventFilter.join);
     FilterTile<EventFilter?> tile(EventFilter? f, String word) => (value: f, word: word, count: log.count(f), status: null);
 
     return PageFrame(
+      route: '/activity',
       title: l.navActivity,
       pane: [
         Blocks(
@@ -90,8 +87,9 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
                 tile(EventFilter.spike, l.actSpike),
                 tile(EventFilter.join, l.actJoin),
               ],
-              value: _filter,
-              onChanged: (f) => setState(() => _filter = f),
+              value: filter,
+              // it takes the place of the one before: back leaves the page
+              onChanged: (f) => Router.neglect(context, () => context.go(filteredAddress('/activity', f))),
             ),
             if (showPending) NumberHero(value: log.pending.length, label: l.actWaiting, rows: [for (final p in log.pending) _Waiting(p)]),
           ],

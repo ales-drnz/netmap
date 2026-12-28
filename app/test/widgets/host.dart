@@ -20,6 +20,7 @@ Future<void> host(
   bool reduced = false,
   Brightness brightness = Brightness.light,
   LiveState? live,
+  Locale locale = const Locale('en'),
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -29,7 +30,7 @@ Future<void> host(
       overrides: [liveProvider.overrideWith(() => FakeLive(live ?? fixtureLive)), clockProvider.overrideWith(FixedClock.new)],
       child: MaterialApp(
         theme: netmapTheme(brightness),
-        locale: const Locale('en'),
+        locale: locale,
         supportedLocales: L.supportedLocales,
         localizationsDelegates: const [L.delegate, ...GlobalMaterialLocalizations.delegates],
         builder: (context, app) => MediaQuery(

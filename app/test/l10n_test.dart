@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:netmap/l10n/app_localizations_en.dart';
+import 'package:netmap/l10n/words.dart';
 
 Map<String, dynamic> arb(String lang) => jsonDecode(File('lib/l10n/app_$lang.arb').readAsStringSync()) as Map<String, dynamic>;
 Map<String, String> messages(String lang) => {
@@ -61,6 +64,17 @@ void main() {
         .join();
     final words = RegExp(r'\b\w+\b').allMatches(code).map((m) => m[0]).toSet();
     expect(en.keys.where((k) => !k.startsWith('@') && !words.contains(k)), isEmpty);
+  });
+
+  // (only a time zone that changes its clocks can show the difference)
+  test('the day before today is yesterday, all year round', () async {
+    await initializeDateFormatting();
+    for (var i = 0; i < 366; i++) {
+      final today = DateTime(2026, 1, 1 + i), before = DateTime(2026, 1, i, 23, 30);
+      expect(LEn().day(before, today), 'Yesterday', reason: '$today');
+      expect(LEn().day(today, today), 'Today');
+      expect(LEn().day(DateTime(2026, 1, i - 1), today), isNot('Yesterday'), reason: '$today');
+    }
   });
 
   test('two pieces of data are separated by a comma', () {

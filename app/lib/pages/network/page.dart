@@ -39,6 +39,7 @@ class NetworkPage extends ConsumerWidget {
     final traffic = TrafficSection(traffic: f.traffic);
 
     return PageFrame(
+      route: '/network',
       title: snap.networkName.isEmpty ? l.navNetwork : snap.networkName,
       pane: [NetworkHead(f)],
       content: [

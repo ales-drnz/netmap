@@ -55,18 +55,23 @@ export function parseMembers(json: unknown): Member[] {
   });
 }
 
+const isAddress = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{10}$/i.test(v);
+
 /**
  * Whether the answer can be trusted to say who is NOT a member: a list with at
- * least one element, all of them readable. Anything else may be an error.
+ * least one element, all of them with a ZeroTier address. Anything else may be
+ * an error, or a format this version does not know.
  */
 export const isCompleteList = (json: unknown): boolean =>
-  Array.isArray(json) && json.length > 0 && parseMembers(json).filter(memberAddress).length === json.length;
+  Array.isArray(json) &&
+  json.length > 0 &&
+  parseMembers(json).filter((m) => isAddress(memberAddress(m))).length === json.length;
 
 // The ZeroTier member id is the 10-character hex address; ZTNET versions expose
 // it under different field names, so we look for it wherever it is.
 export function memberAddress(m: Member): string {
   for (const v of [m.id, m.address, m.nodeId]) {
-    if (typeof v === 'string' && /^[0-9a-f]{10}$/i.test(v)) return v.toLowerCase();
+    if (isAddress(v)) return v.toLowerCase();
   }
   return String(m.id ?? m.nodeId ?? '');
 }

@@ -63,7 +63,7 @@ List<NetNode> bigNetwork({Map<String, DeviceStatus> set = const {}, int? now}) {
 /// as the server sends it, seen from alice-phone
 LiveState liveOf(List<NetNode> nodes, {required int now, bool offline = false}) => LiveState(
   snap: h.snap(nodes: nodes, updatedAt: now),
-  me: const WhoAmI(ip: '10.0.0.1', name: 'alice-phone'),
+  me: const WhoAmI(ip: '10.0.0.1', id: 'alice-phone'),
   offline: offline,
   receivedAt: now,
 );

@@ -8,6 +8,7 @@ import { LAT_EDGES, latBucket, latencyTrend, latQuantile } from '../src/history/
 import { recordSample, type SampleNode } from '../src/history/samples.js';
 import { createState, dayKey, lastDays, pruneDays } from '../src/history/state.js';
 import { HistoryStore, SCHEMA_VERSION } from '../src/history/store.js';
+import { MetricsSource, netTrafficSummary, trafficOf } from '../src/sources/metrics.js';
 
 const quiet = { log: () => {}, error: () => {} };
 
@@ -176,11 +177,75 @@ describe('days kept', () => {
     expect(lastDays(now + 1000)[0]).toBe('2026-03-02');
   });
 
-  it('pruneDays forgets only the older ones', () => {
-    const now = Date.UTC(2026, 5, 30);
-    const bag: Record<string, number> = { '2026-05-31': 1, '2026-06-01': 2, '2026-06-30': 3 };
-    pruneDays(bag, now);
-    expect(bag).toEqual({ '2026-06-01': 2, '2026-06-30': 3 });
+  const DAY = 864e5;
+  const now = Date.UTC(2026, 5, 30, 12);
+  /** a bag with a value for each of the 30 days that end at `now` */
+  const month = () => Object.fromEntries(lastDays(now).map((d, i) => [d, i]));
+  const poll = (bag: Record<string, number>, t: number) => {
+    bag[dayKey(t)] ??= -1;
+    pruneDays(bag, t);
+  };
+
+  it('pruneDays forgets the oldest, one for each new day', () => {
+    const bag: Record<string, number> = {};
+    for (let i = 0; i < 400; i++) poll(bag, now + i * DAY);
+    expect(Object.keys(bag)).toHaveLength(31); // today and the 30 days before it
+    expect(Object.keys(bag).sort()[0]).toBe(dayKey(now + 369 * DAY));
+  });
+
+  it.each([
+    ['ahead by a day', DAY],
+    ['ahead by ten years', 3650 * DAY],
+    ['behind by a day', -DAY],
+    ['behind by a month', -31 * DAY],
+    ['at 1970', -now],
+  ])('one poll with the clock %s forgets nothing', (_, wrong) => {
+    const bag = month();
+    poll(bag, now + wrong);
+    poll(bag, now + 1000);
+    expect(bag).toMatchObject(month());
+  });
+
+  it('a clock wrong for a long time, then right again: the bag stays small and the month comes back', () => {
+    for (const wrong of [-now, -400 * DAY]) {
+      const bag = month();
+      for (let i = 0; i < 100; i++) poll(bag, now + wrong + i * DAY);
+      expect(Object.keys(bag).length).toBeLessThanOrEqual(62);
+      poll(bag, now + 1000);
+      expect(bag).toMatchObject(month());
+    }
+    // days written while the clock was ahead do not pile up
+    const bag = month();
+    for (let i = 0; i < 100; i++) poll(bag, now + (400 + i) * DAY);
+    for (let i = 0; i < 40; i++) poll(bag, now + i * DAY);
+    expect(Object.keys(bag).length).toBeLessThanOrEqual(62);
+    expect(Object.keys(bag)).toEqual(expect.arrayContaining([...lastDays(now + 39 * DAY)]));
+  });
+
+  it('latency and traffic of a month survive one poll with a wrong clock', () => {
+    const s = createState();
+    const metrics = new MetricsSource({ ztServiceUrl: '', ztToken: 't', log: () => {} }, s);
+    let packets = 0;
+    const at = (t: number) => {
+      for (let i = 0; i < 20; i++) recordSample(s, node('aaaaaaaaaa'), t);
+      packets += 100;
+      metrics.ingest(
+        `zt_peer_packets{node_id="aaaaaaaaaa",direction="rx"} ${packets}\nzt_data{protocol="udp",direction="rx"} ${packets}`,
+        t,
+      );
+    };
+    for (let i = 30; i >= 0; i--) at(now - i * DAY);
+    const seen = () => ({
+      latency: latencyTrend(s, 'aaaaaaaaaa', now)?.prevMedian,
+      days: trafficOf(s, 'aaaaaaaaaa', now)?.days.filter(Boolean).length,
+      bytes: netTrafficSummary(s, true, now)?.days.filter((d) => d.udp).length,
+    });
+    expect(seen()).toEqual({ latency: 15, days: 30, bytes: 30 });
+    for (const wrong of [3650 * DAY, -now]) {
+      at(now + wrong);
+      at(now);
+      expect(seen()).toEqual({ latency: 15, days: 30, bytes: 30 });
+    }
   });
 });
 

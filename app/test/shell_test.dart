@@ -68,6 +68,25 @@ void menu() {
     }
   });
 
+  testWidgets('the browser goes back while the menu is open: the menu closes', (t) async {
+    await pumpApp(t, locale: const Locale('en'));
+    await t.tap(find.bySemanticsLabel('Network'));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(MenuPanel), findsOneWidget);
+    await browserAt(t, '/');
+    expect(find.text('Hi Alice'), findsOneWidget);
+    expect(find.byType(MenuPanel), findsNothing);
+    // new data is no reason to close it
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pump(const Duration(seconds: 1));
+    final live = ProviderScope.containerOf(t.element(find.byType(NavToolbar))).read(liveProvider.notifier) as FakeLive;
+    live.state = live.state.copyWith(offline: true);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(MenuPanel), findsOneWidget);
+  });
+
   testWidgets('the menu by keyboard: Escape gives the focus back', (t) async {
     await pumpApp(t, locale: const Locale('en'));
     String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Semantics>()?.properties.label;

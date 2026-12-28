@@ -134,8 +134,21 @@ export function lastDays(now: number): readonly string[] {
   return days.keys;
 }
 
-/** Forgets the days that are no longer kept. */
+/**
+ * Forgets the oldest days: today and the HISTORY_DAYS recorded before it stay.
+ *
+ * They are counted, not compared with the date: the clock may be wrong for a
+ * poll (a computer without a battery starts in 1970), and what is deleted never
+ * comes back. Days after today are either good ones, seen by a clock that is
+ * behind, or were written while it was ahead: as many of them stay, and the
+ * pages show only the days of `lastDays`.
+ */
 export function pruneDays(bag: Record<string, unknown>, now: number): void {
-  const keep = lastDays(now);
-  for (const d of Object.keys(bag)) if (!keep.includes(d)) delete bag[d];
+  const kept = HISTORY_DAYS + 1;
+  const all = Object.keys(bag);
+  if (all.length <= kept) return;
+  const today = dayKey(now);
+  const past = all.filter((d) => d <= today).sort();
+  const later = all.filter((d) => d > today).sort();
+  for (const d of [...past.slice(0, -kept), ...later.slice(kept)]) delete bag[d];
 }

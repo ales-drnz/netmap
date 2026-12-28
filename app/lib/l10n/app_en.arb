@@ -312,16 +312,19 @@
     }
   },
   "dtPaths": "Paths",
-  "dtPathsValue": "{active} active, {dead} broken, IPv{family}",
-  "@dtPathsValue": {
+  "dtPathsNone": "none",
+  "dtPathsActive": "{count} active",
+  "@dtPathsActive": {
     "placeholders": {
-      "active": {
+      "count": {
         "type": "int"
-      },
-      "dead": {
-        "type": "int"
-      },
-      "family": {
+      }
+    }
+  },
+  "dtPathsBroken": "{count} broken",
+  "@dtPathsBroken": {
+    "placeholders": {
+      "count": {
         "type": "int"
       }
     }

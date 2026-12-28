@@ -111,6 +111,39 @@ void main() {
     expect(t.widget<EventRow>(find.byType(EventRow)).onPressed, isNull);
   });
 
+  testWidgets('activity: back from a device finds the filter and the place', (t) async {
+    final steps = addresses(t);
+    await openApp(t, '/activity', size: const Size(390, 600));
+    steps.clear();
+    await t.tap(tile('Link changes'));
+    await t.pump();
+    await t.tap(tile('Offline'));
+    await t.pump();
+    // each takes the place of the one before: back does not walk through them
+    expect(steps, [('/activity?f=path', true), ('/activity?f=off', true)]);
+    ScrollPosition position() => t.state<ScrollableState>(find.byType(Scrollable).first).position;
+    await t.drag(find.byType(ListView), const Offset(0, -140));
+    await t.pump(const Duration(seconds: 1));
+    final at = position().pixels, rows = find.byType(EventRow).evaluate().length;
+    expect(at, greaterThan(0));
+    await t.tap(find.byWidgetPredicate((w) => w is EventRow && w.onPressed != null).first);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Node ID'), findsOneWidget);
+    expect(position().pixels, 0);
+    await browserAt(t, '/activity?f=off');
+    expect(t.widget<FilterTiles<EventFilter?>>(find.byType(FilterTiles<EventFilter?>)).value, EventFilter.off);
+    expect(find.byType(EventRow), findsNWidgets(rows));
+    expect(position().pixels, at);
+    // from the toolbar the page starts from its beginning, with everything
+    await t.tap(find.bySemanticsLabel(RegExp('^Devices')).last);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.bySemanticsLabel(RegExp('^Activity')).last);
+    await t.pump(const Duration(seconds: 1));
+    expect(position().pixels, 0);
+    expect(t.widget<FilterTiles<EventFilter?>>(find.byType(FilterTiles<EventFilter?>)).value, isNull);
+  });
+
   testWidgets('activity: still at rest', (t) async {
     await pumpApp(t, location: '/activity');
     await expectStill(t);

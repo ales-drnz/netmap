@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/theme.dart';
 import 'banner.dart';
 
+/// Where each page is scrolled to, by its route: kept while others are open,
+/// so that going back finds it there.
+final placeProvider = Provider.family<PageStorageBucket, String>((ref, route) => PageStorageBucket());
+
 /// The title, the banner when something is wrong, then [pane] and [content].
 /// From 1080 the pane is on the left and the content on the right, each with
 /// its own scroll; under 1080 they are one column.
@@ -17,6 +21,7 @@ class PageFrame extends ConsumerWidget {
     this.pane = const [],
     this.content = const [],
     this.contentKey,
+    this.route,
   });
 
   /// the page's heading, and its name in the browser's tab
@@ -35,6 +40,10 @@ class PageFrame extends ConsumerWidget {
   /// what [content] shows (a device's id): when it changes, the new content
   /// comes in from its start
   final Key? contentKey;
+
+  /// the page's place is remembered under it (see [placeProvider]); without, it
+  /// always starts from its beginning
+  final String? route;
 
   /// room for the focus ring outside the blocks
   static const double _ring = 8;
@@ -69,6 +78,7 @@ class PageFrame extends ConsumerWidget {
     if (g.expanded) {
       Widget right = _Scroll(
         padding: EdgeInsets.fromLTRB(_ring, g.top + safe.top, g.edge, g.bottom),
+        key: contentKey == null ? const PageStorageKey('content') : null,
         maxWidth: PageGeometry.contentMax,
         primary: true,
         children: content,
@@ -84,6 +94,7 @@ class PageFrame extends ConsumerWidget {
             child: ClipRRect(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(Corners.block)),
               child: _Scroll(
+                key: const PageStorageKey('pane'),
                 padding: const EdgeInsets.fromLTRB(_ring, _ring, _ring, Gaps.pane),
                 scrollbar: false,
                 children: [...head, ...pane],
@@ -95,6 +106,7 @@ class PageFrame extends ConsumerWidget {
       );
     } else {
       page = _Scroll(
+        key: const PageStorageKey('page'),
         padding: EdgeInsets.fromLTRB(g.edge, g.top + safe.top, g.edge, g.bottom + safe.bottom),
         primary: true,
         scrollbar: false,
@@ -108,12 +120,16 @@ class PageFrame extends ConsumerWidget {
       );
     }
     // the browser tab says which page this is
-    return Title(title: '$title · Netmap', color: context.colors.primary, child: page);
+    return Title(
+      title: '$title · Netmap',
+      color: context.colors.primary,
+      child: route == null ? page : PageStorage(bucket: ref.watch(placeProvider(route!)), child: page),
+    );
   }
 }
 
 class _Scroll extends StatelessWidget {
-  const _Scroll({required this.children, required this.padding, this.primary = false, this.scrollbar = true, this.maxWidth});
+  const _Scroll({super.key, required this.children, required this.padding, this.primary = false, this.scrollbar = true, this.maxWidth});
   final List<Widget> children;
   final EdgeInsets padding;
   final bool primary;

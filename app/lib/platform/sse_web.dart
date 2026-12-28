@@ -22,6 +22,6 @@ SseConnection? openSse(Uri url, {required SseListener onSnapshot, required SseEr
       if (data.isA<JSString>()) onSnapshot((data as JSString).toDart);
     }).toJS,
   );
-  es.onerror = ((web.Event _) => onError(opened)).toJS;
+  es.onerror = ((web.Event _) => onError(opened, closed: es.readyState == web.EventSource.CLOSED)).toJS;
   return _Web(es);
 }

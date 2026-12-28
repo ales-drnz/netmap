@@ -105,6 +105,9 @@ class MapViewState extends ConsumerState<MapView> {
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
+    // the browser's own: the zoom of the page, back and forward
+    final held = HardwareKeyboard.instance;
+    if (held.isControlPressed || held.isAltPressed || held.isMetaPressed) return KeyEventResult.ignored;
     if (_pressed) setState(() => _pressed = false);
     switch (e.logicalKey) {
       case LogicalKeyboardKey.arrowRight:

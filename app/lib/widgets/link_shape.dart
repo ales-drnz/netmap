@@ -1,5 +1,7 @@
 // How a device is connected, as a shape: polygon, colour and icon say the same
 // thing, and the word is always next to it or in its semantics label.
+import 'dart:math' as math;
+
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -83,7 +85,9 @@ class _ShapePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     if (ring != null) {
-      final (outside, gap) = dot ? (5.0, 3.0) : (size.width * .12, size.width * .06);
+      // (a dot smaller than its 24 has a smaller ring too: see layoutWide)
+      final small = math.min(1.0, size.width / 24);
+      final (outside, gap) = dot ? (5 * small, 3 * small) : (size.width * .12, size.width * .06);
       canvas.drawPath(
         Path.combine(PathOperation.difference, shape.getOuterPath(rect.inflate(outside)), shape.getOuterPath(rect.inflate(gap))),
         Paint()..color = ring!,

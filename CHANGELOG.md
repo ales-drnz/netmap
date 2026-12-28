@@ -22,6 +22,15 @@
 - The Network page no longer shows the address of the hub as a fault when it was received and applied.
 - A network without a DNS is no longer shown as a fault.
 - Latency and availability no longer count the same moment twice when ZTNET is slow to answer.
+- An open page comes back by itself when Netmap restarts behind a proxy.
+- The open pages keep their data while Netmap restarts.
+- The page recognises your device even when it does not at the first try.
+- The browser's shortcuts for zoom, back and forward work on the map too.
+- Going back to Activity finds the filter you had chosen.
+- The day after the clocks change, the events of the day before are under Yesterday.
+- A wrong clock no longer deletes the history of latency and traffic.
+- A long IPv6 address leaves room for the name of the device.
+- The paths of a device say only what is known.
 
 ## [0.1.0] - 22-11-2026
 

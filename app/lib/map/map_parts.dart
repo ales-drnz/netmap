@@ -100,7 +100,7 @@ class _MapCellState extends ConsumerState<MapCell> {
 
   @override
   Widget build(BuildContext context) {
-    final CellBox(:device, :step, :group, :fullName) = widget.box;
+    final CellBox(:device, :step, :group, :fullName, :scale) = widget.box;
     final c = context.colors;
     // beside the map only: in a narrow window a device is a page of its own
     final open = widget.nodes != null && ref.watch(openDeviceProvider.select((id) => id == device.id));
@@ -126,7 +126,7 @@ class _MapCellState extends ConsumerState<MapCell> {
           minHeight: 0,
           maxHeight: double.infinity,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(step.side, step.above, step.side, 0),
+            padding: EdgeInsets.fromLTRB(step.side, step.above * scale, step.side, 0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               spacing: step.between,
@@ -136,7 +136,7 @@ class _MapCellState extends ConsumerState<MapCell> {
                     _shape = context;
                     return LinkShape(
                       status: device.status,
-                      size: step.shape,
+                      size: step.shape * scale,
                       icon: step.icons ? deviceIcon(device.device.type) : null,
                       you: device.you,
                     );

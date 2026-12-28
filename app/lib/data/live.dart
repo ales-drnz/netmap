@@ -1,8 +1,9 @@
 // The page's single data source: a snapshot from the server.
 // It tries the stream first (SSE, one snapshot after each server poll); if the
 // stream never opens it falls back to polling /api/nodes at the server's pace.
-// While the stream is open and errors, EventSource reconnects on its own and
-// the page shows the data as stale until it does.
+// When a stream that worked is lost, the page shows its data as old until it is
+// back: EventSource reconnects on its own after a lost connection, and is opened
+// again from here after an answer that closes it for good (502 from a proxy).
 import 'dart:async';
 import 'dart:convert';
 
@@ -46,9 +47,17 @@ class Api {
 final apiProvider = Provider<Api>((ref) => Api());
 
 class LiveState {
-  const LiveState({this.snap, this.me, this.offline = false, this.receivedAt = 0});
+  const LiveState({this.snap, this.me, this.waitingForMe = false, this.offline = false, this.receivedAt = 0});
+
+  /// the network; null until the server has read it once
   final Snapshot? snap;
+
+  /// who is watching; null until the server says it
   final WhoAmI? me;
+
+  /// [me] may still arrive: a choice that depends on it can wait. Not for
+  /// long: see [LiveController.meWait].
+  final bool waitingForMe;
 
   /// the server is not responding (browser side)
   final bool offline;
@@ -56,55 +65,104 @@ class LiveState {
   /// browser clock when the last snapshot arrived (0 = never)
   final int receivedAt;
 
-  LiveState copyWith({Snapshot? snap, WhoAmI? me, bool? offline, int? receivedAt}) =>
-      LiveState(snap: snap ?? this.snap, me: me ?? this.me, offline: offline ?? this.offline, receivedAt: receivedAt ?? this.receivedAt);
+  LiveState copyWith({Snapshot? snap, WhoAmI? me, bool? waitingForMe, bool? offline, int? receivedAt}) => LiveState(
+    snap: snap ?? this.snap,
+    me: me ?? this.me,
+    waitingForMe: waitingForMe ?? this.waitingForMe,
+    offline: offline ?? this.offline,
+    receivedAt: receivedAt ?? this.receivedAt,
+  );
 }
 
 class LiveController extends Notifier<LiveState> {
   SseConnection? _sse;
+
+  /// one of the streams has worked: this server has them
+  bool _streams = false;
+
+  /// how many times in a row the stream was opened again without an answer
+  int _retries = 0;
+  Timer? _reopen;
   Timer? _poll;
+  Timer? _meTimer;
+  Timer? _meRetry;
+  bool _asking = false;
   bool _disposed = false;
+
+  /// from the first data, how long to wait for who is watching
+  static const Duration meWait = Duration(seconds: 2);
+
+  static const _firstRetry = Duration(seconds: 1);
+  static const _longestRetry = Duration(seconds: 30);
 
   @override
   LiveState build() {
     ref.onDispose(() {
       _disposed = true;
       _sse?.close();
+      _reopen?.cancel();
       _poll?.cancel();
+      _meTimer?.cancel();
+      _meRetry?.cancel();
     });
     Future.microtask(_start);
-    return const LiveState();
+    return const LiveState(waitingForMe: true);
   }
 
   Api get _api => ref.read(apiProvider);
 
   void _start() {
     if (_disposed) return;
-    _api.whoami().then((me) {
-      if (!_disposed && me != null) state = state.copyWith(me: me);
-    });
+    unawaited(_askMe());
+    _openStream();
+    if (_sse == null) _pollNow();
+  }
+
+  Future<void> _askMe() async {
+    if (_asking) return;
+    _asking = true;
+    final me = await _api.whoami();
+    _asking = false;
+    if (_disposed) return;
+    if (me != null) {
+      state = state.copyWith(me: me, waitingForMe: false);
+    } else if (state.waitingForMe && state.snap != null) {
+      // the page is waiting for it: not only at the next snapshot
+      _meRetry = Timer(const Duration(milliseconds: 500), _askMe);
+    }
+  }
+
+  void _openStream() {
     _sse = _api.sse(
       _api.url('/api/stream'),
       onSnapshot: (data) {
+        _streams = true;
+        _retries = 0;
         try {
           accept(Snapshot.fromJson(jsonDecode(data) as Json));
         } catch (_) {
           // a malformed event: keep the last good snapshot
         }
       },
-      onError: (opened) {
+      onError: (opened, {closed = false}) {
         if (_disposed) return;
-        if (!opened) {
+        if (!opened && !_streams) {
           // never opened: no stream on this server → polling
           _sse?.close();
           _sse = null;
           _pollNow();
-        } else {
-          state = state.copyWith(offline: true);
+          return;
         }
+        state = state.copyWith(offline: true);
+        if (!closed) return;
+        _sse?.close();
+        _sse = null;
+        final wait = _firstRetry * (1 << _retries.clamp(0, 10));
+        _retries++;
+        _reopen?.cancel();
+        _reopen = Timer(wait < _longestRetry ? wait : _longestRetry, _openStream);
       },
     );
-    if (_sse == null) _pollNow();
   }
 
   Future<void> _pollNow() async {
@@ -115,13 +173,29 @@ class LiveController extends Notifier<LiveState> {
       if (!_disposed) state = state.copyWith(offline: true);
     }
     if (_disposed) return;
-    _poll = Timer(Duration(seconds: state.snap?.pollSeconds ?? 20), _pollNow);
+    // a server that has just started has something to say in a moment
+    final starting = state.snap == null && !state.offline;
+    _poll = Timer(Duration(seconds: starting ? 2 : state.snap?.pollSeconds ?? 20), _pollNow);
   }
 
   /// a new snapshot from the stream or a poll
   void accept(Snapshot s) {
     if (_disposed) return;
-    state = state.copyWith(snap: s, offline: false, receivedAt: DateTime.now().millisecondsSinceEpoch);
+    var next = s;
+    if (s.updatedAt == null) {
+      // the server has not read the network yet: it has just started. What the
+      // page already knows is better than nothing.
+      final known = state.snap;
+      if (s.error == null) {
+        if (known == null) state = state.copyWith(offline: false);
+        return;
+      }
+      if (known?.updatedAt != null) next = known!.withError(s.error);
+    }
+    state = state.copyWith(snap: next, offline: false, receivedAt: DateTime.now().millisecondsSinceEpoch);
+    if (state.me != null) return;
+    unawaited(_askMe());
+    if (state.waitingForMe) _meTimer ??= Timer(meWait, () => state = state.copyWith(waitingForMe: false));
   }
 }
 
@@ -172,7 +246,13 @@ class NetworkView {
       typical = stats.typicalLatency(snap.nodes),
       availability = stats.availability(snap.nodes, now),
       counts = countsOf(snap.nodes, now) {
-    me = whoami?.name == null ? null : devices.where((d) => d.name == whoami!.name).firstOrNull;
+    me = switch (whoami) {
+      null => null,
+      WhoAmI(:final id?) => byId(id),
+      // the server knew nobody at this address when it was asked: it may have
+      // just started, or the device may have joined since
+      WhoAmI(:final ip) => devices.where((d) => d.node.ips.contains(ip)).firstOrNull,
+    };
     myOwner = me?.owner;
     people = groupPeople(devices, myOwner);
   }

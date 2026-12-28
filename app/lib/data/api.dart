@@ -49,10 +49,9 @@ enum Link {
 }
 
 class Label {
-  const Label({required this.name, this.color});
+  const Label({required this.name});
   final String name;
-  final String? color;
-  factory Label.fromJson(Json j) => Label(name: _str(j['name']) ?? '', color: _str(j['color']));
+  factory Label.fromJson(Json j) => Label(name: _str(j['name']) ?? '');
 }
 
 class LatencyTrend {
@@ -410,6 +409,22 @@ class Snapshot {
   final List<NetEvent> events;
   final String? error;
 
+  /// the same data, with why there is nothing newer
+  Snapshot withError(String? error) => Snapshot(
+    updatedAt: updatedAt,
+    networkId: networkId,
+    networkName: networkName,
+    net: net,
+    links: links,
+    pollSeconds: pollSeconds,
+    pending: pending,
+    health: health,
+    nodes: nodes,
+    metrics: metrics,
+    events: events,
+    error: error,
+  );
+
   factory Snapshot.fromJson(Json j) => Snapshot(
     updatedAt: epochMs(j['updatedAt']),
     networkId: _str(j['networkId']) ?? '',
@@ -427,9 +442,10 @@ class Snapshot {
 }
 
 class WhoAmI {
-  const WhoAmI({required this.ip, this.name, this.id});
+  const WhoAmI({required this.ip, this.id});
   final String ip;
-  final String? name;
+
+  /// the member at that address; null when it is none, or was not known yet
   final String? id;
-  factory WhoAmI.fromJson(Json j) => WhoAmI(ip: _str(j['ip']) ?? '', name: _str(j['name']), id: _str(j['id']));
+  factory WhoAmI.fromJson(Json j) => WhoAmI(ip: _str(j['ip']) ?? '', id: _str(j['id']));
 }

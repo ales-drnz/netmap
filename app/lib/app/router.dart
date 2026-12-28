@@ -8,6 +8,7 @@ import '../pages/activity_page.dart';
 import '../pages/devices_page.dart';
 import '../pages/map_page.dart';
 import '../pages/network/page.dart';
+import 'addresses.dart';
 import 'shell.dart';
 
 /// Pages swap instantly: no transition, so the old page is never seen
@@ -24,18 +25,25 @@ GoRouter buildRouter({String initialLocation = '/'}) => GoRouter(
         GoRoute(path: '/', pageBuilder: (context, state) => _page(state, const MapPage())),
         GoRoute(
           path: '/devices',
-          pageBuilder: (context, state) => _page(state, const DevicesPage(key: ValueKey('devices'))),
+          pageBuilder: (context, state) =>
+              _page(state, DevicesPage(key: const ValueKey('devices'), filter: filterIn(state.uri, DeviceStatus.values))),
         ),
         // a sibling, not a child: list and list+detail are the same page, so
         // the list keeps its filters and scroll when a device is picked
         GoRoute(
           path: '/devices/:id',
-          pageBuilder: (context, state) => _page(state, DevicesPage(key: const ValueKey('devices'), selected: state.pathParameters['id'])),
+          pageBuilder: (context, state) => _page(
+            state,
+            DevicesPage(
+              key: const ValueKey('devices'),
+              selected: state.pathParameters['id'],
+              filter: filterIn(state.uri, DeviceStatus.values),
+            ),
+          ),
         ),
         GoRoute(
           path: '/activity',
-          pageBuilder: (context, state) =>
-              _page(state, ActivityPage(filter: EventFilter.values.where((f) => f.name == state.uri.queryParameters['f']).firstOrNull)),
+          pageBuilder: (context, state) => _page(state, ActivityPage(filter: filterIn(state.uri, EventFilter.values))),
         ),
         GoRoute(path: '/network', pageBuilder: (context, state) => _page(state, const NetworkPage())),
       ],

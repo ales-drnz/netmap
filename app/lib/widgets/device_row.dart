@@ -43,7 +43,14 @@ class DeviceRow extends StatelessWidget {
       child: Builder(
         builder: (context) {
           final dim = AppText.small.copyWith(color: context.dim);
-          final address = d.ip == null ? null : Text(d.ip!, style: AppText.monoTiny.copyWith(color: context.dim));
+          final address = d.ip == null
+              ? null
+              : Text(
+                  d.ip!,
+                  maxLines: below ? null : 1,
+                  overflow: below ? null : TextOverflow.ellipsis,
+                  style: AppText.monoTiny.copyWith(color: context.dim),
+                );
           return Row(
             spacing: Gaps.row,
             children: [
@@ -83,7 +90,13 @@ class DeviceRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!below) ?address,
+              // room for any IPv4; of an IPv6 only the start, so that the name
+              // keeps its room (the details have it whole)
+              if (!below && address != null)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.textScalerOf(context).scale(110)),
+                  child: address,
+                ),
             ],
           );
         },

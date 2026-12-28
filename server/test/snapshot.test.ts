@@ -190,8 +190,11 @@ describe('members removed from ZTNET', () => {
     ['an error object', { error: 'x' }],
     ['partly unreadable', [pc, null]],
     ['with a member without an id', [pc, {}]],
+    ['with ids of another form', [{ ...pc, id: 'cmember0001' }]],
+    ['with one id of another form', [pc, { ...pc, id: 42 }]],
   ])('an answer %s is never a removal', async (_, answer) => {
     await pollFor(40, answer);
+    expect(kept()).toBe(true);
     expect(state.history.get(GONE)?.absentMs).toBeUndefined();
     // nor does it make an absence already started longer
     await pollFor(1, [pc]);
@@ -204,6 +207,7 @@ describe('members removed from ZTNET', () => {
   it('the network itself unanswered: the poll does not count', async () => {
     networkFails = true;
     await pollFor(40, [pc]);
+    expect(kept()).toBe(true);
     expect(state.history.get(GONE)?.absentMs).toBeUndefined();
   });
 
@@ -231,6 +235,18 @@ describe('members removed from ZTNET', () => {
     // and it goes on from there
     await pollFor(29, [pc]);
     expect(kept()).toBe(false);
+  });
+
+  it('a clock that jumps, ahead or behind, is not time gone by', async () => {
+    await pollFor(1, [pc]);
+    for (const jump of [40 * DAY, 3650 * DAY, -20 * DAY]) {
+      now += jump;
+      await polls.refresh();
+      now -= jump;
+      await polls.refresh();
+    }
+    expect(kept()).toBe(true);
+    expect(state.history.get(GONE)?.absentMs).toBeLessThan(2 * DAY);
   });
 
   it('a history from 0.1.0, without the count, starts from zero', async () => {

@@ -196,7 +196,7 @@ class TextRoom {
 
 /// A device: its place, and its shape inside it.
 class CellBox {
-  const CellBox(this.device, this.rect, this.step, {required this.group, this.fullName = true});
+  const CellBox(this.device, this.rect, this.step, {required this.group, this.fullName = true, this.scale = 1});
   final MapDevice device;
   final Rect rect;
   final LaneStep step;
@@ -205,7 +205,10 @@ class CellBox {
   /// its name can be read whole on the map
   final bool fullName;
 
-  Offset get shapeCentre => Offset(rect.center.dx, rect.top + step.above + step.shape / 2);
+  /// how much smaller than its [step] it is drawn: see [layoutWide]
+  final double scale;
+
+  Offset get shapeCentre => Offset(rect.center.dx, rect.top + (step.above + step.shape / 2) * scale);
 }
 
 class BandBox {
@@ -306,6 +309,7 @@ class MapLayout {
             c.step,
             group: c.group,
             fullName: c.fullName,
+            scale: c.scale,
           ),
       ],
     );
@@ -384,7 +388,21 @@ _Flow _flow(Lane lane, LaneStep step, double room, TextRoom text) {
 /// the count and the word, beside the devices
 double _headHeight(LaneStep step, TextRoom text) => step.smallHead ? 16 + 50 * text.scale : 24 + 62 * text.scale;
 
-double _laneHeight(_Flow flow, LaneStep step, TextRoom text) => math.max(_leastLane, math.max(_headHeight(step, text), flow.size.height));
+/// the least a lane can be: its head
+double _leastHeight(LaneStep step, TextRoom text) => math.max(_leastLane, _headHeight(step, text));
+
+double _laneHeight(_Flow flow, LaneStep step, TextRoom text) => math.max(_leastHeight(step, text), flow.size.height);
+
+/// [_flow] in a room as wide as [room] when it is drawn [scale] times its size.
+_Flow _smaller(Lane lane, LaneStep step, double room, TextRoom text, double scale) {
+  final f = _flow(lane, step, room / scale, text);
+  Rect small(Rect r) => (r.topLeft * scale) & (r.size * scale);
+  return (
+    size: f.size * scale,
+    groups: [for (final (g, r) in f.groups) (g, small(r))],
+    cells: [for (final (d, g, r, :fullName) in f.cells) (d, g, small(r), fullName: fullName)],
+  );
+}
 
 /// Puts lanes one under the other and collects what is in them.
 class _Builder {
@@ -392,7 +410,7 @@ class _Builder {
   final bands = <BandBox>[];
   final cells = <CellBox>[];
 
-  void add(LaneBox box, _Flow flow) {
+  void add(LaneBox box, _Flow flow, {double scale = 1}) {
     lanes.add(box);
     // what is left over is shared above and below the devices
     final at = box.body.topLeft + Offset(0, (box.body.height - flow.size.height) / 2);
@@ -400,7 +418,7 @@ class _Builder {
       if (g.banded) bands.add(BandBox(g, box.lane.status, r.shift(at), box.step));
     }
     for (final (d, g, r, :fullName) in flow.cells) {
-      cells.add(CellBox(d, r.shift(at), box.step, group: g, fullName: fullName));
+      cells.add(CellBox(d, r.shift(at), box.step, group: g, fullName: fullName, scale: scale));
     }
   }
 }
@@ -433,8 +451,13 @@ final List<LaneStep Function(DeviceStatus)> _steps = [
   (_) => LaneStep.dots,
 ];
 
-/// The map beside the pane. As wide as [area]; taller than it only when not
-/// even the smallest step fits: then it is drawn smaller ([homeScale]).
+/// the smallest a dot is drawn, for its 24
+const double _leastDot = .3;
+
+/// The map beside the pane. As wide as [area]. When not even the smallest step
+/// fits, only the devices are drawn smaller: the words of the hub and of the
+/// lanes stay as they are. It is taller than [area] only when the heads of the
+/// lanes alone are: then all of it is drawn smaller ([homeScale]).
 /// [hubName] is the height of the hub's name.
 MapLayout layoutWide(List<Lane> lanes, Size area, TextRoom text, {double hubName = 20}) {
   const left = _hubWidth + _hubToLanes;
@@ -456,8 +479,15 @@ MapLayout layoutWide(List<Lane> lanes, Size area, TextRoom text, {double hubName
       break;
     }
   }
-  final chosen = flows(step, text);
-  final content = total(step, chosen);
+  var chosen = flows(step, text);
+  var content = total(step, chosen);
+  var scale = 1.0;
+  final heads = lanes.fold(gaps, (h, l) => h + _leastHeight(step(l.status), text));
+  while (content > math.max(area.height, heads) && scale > _leastDot) {
+    scale = math.max(_leastDot, scale - .02);
+    chosen = [for (final l in lanes) _smaller(l, step(l.status), body, text, scale)];
+    content = total(step, chosen);
+  }
   final share = lanes.isEmpty ? 0.0 : math.min(56.0, math.max(0, area.height - content) / lanes.length);
   final height = [content + share * lanes.length, hubSize + 8 + hubName, 140.0].reduce(math.max);
 
@@ -480,6 +510,7 @@ MapLayout layoutWide(List<Lane> lanes, Size area, TextRoom text, {double hubName
         end: headRect.centerLeft - const Offset(6, 0),
       ),
       chosen[i],
+      scale: scale,
     );
     y += h + _laneGap;
   }

@@ -9,6 +9,7 @@ import 'package:netmap/pages/device_detail.dart';
 import 'package:netmap/theme/theme.dart';
 import 'package:netmap/widgets/charts.dart';
 import 'package:netmap/widgets/event_row.dart';
+import 'package:netmap/widgets/fact_row.dart';
 import 'package:netmap/widgets/tone_block.dart';
 
 import 'harness.dart';
@@ -89,6 +90,70 @@ void main() {
     expect(y('Last seen'), greaterThan(y('47 ms')));
   });
 
+  testWidgets('figures: the values are on one line, whatever is over and under them', (t) async {
+    const names = {
+      'en': ['Speed', 'Last seen', 'Availability, 24 hours'],
+      'it': ['Velocità', 'Ultimo contatto', 'Disponibilità, 24 ore'],
+    };
+    var checked = 0;
+    for (final MapEntry(key: lang, value: labels) in names.entries) {
+      for (final scale in [1.0, 1.15, 2.0]) {
+        for (final width in [320.0, 360.0, 400.0, 648.0, 720.0, 1104.0]) {
+          for (final id in ['0000000002', '0000000003', '0000000004']) {
+            await host(
+              t,
+              DeviceDetail(id: id),
+              size: Size(width + 48, 1000),
+              width: width,
+              textScale: scale,
+              locale: Locale(lang),
+            );
+            final tops = [
+              for (final label in labels)
+                if (find.text(label).evaluate().isNotEmpty) t.getTopLeft(find.text(label)).dy,
+            ];
+            // (one over the other where the words have no room)
+            if (tops.toSet().length > 1) continue;
+            checked++;
+            final values = find.byWidgetPredicate((w) => w is Text && (w.style == AppText.stat || w.style == AppText.statWide));
+            final at = {
+              for (final e in values.evaluate().take(tops.length))
+                t.getTopLeft(find.byElementPredicate((x) => x == e)).dy.toStringAsFixed(2),
+            };
+            expect(at, hasLength(1), reason: '$lang $scale $width $id');
+          }
+        }
+      }
+    }
+    expect(checked, greaterThan(40));
+  });
+
+  testWidgets('paths: only what is known', (t) async {
+    Future<String?> paths(int? alive, int? dead, int? family, [String lang = 'en']) async {
+      await t.pumpWidget(const SizedBox());
+      await host(
+        t,
+        const DeviceDetail(id: 'a'),
+        locale: Locale(lang),
+        live: withNode(NetNode(id: 'a', name: 'zoe-pc', online: true, relayed: true, paths: alive, pathsDead: dead, family: family)),
+      );
+      final row = find.byWidgetPredicate((w) => w is FactRow && (w.label == 'Paths' || w.label == 'Percorsi'));
+      return row.evaluate().isEmpty ? null : t.widget<FactRow>(row).value;
+    }
+
+    expect(await paths(null, null, null), isNull);
+    expect(await paths(0, 0, null), 'none');
+    expect(await paths(0, null, null), 'none');
+    expect(await paths(2, 1, 6), '2 active, 1 broken, IPv6');
+    // broken paths come from the metrics, which may be off
+    expect(await paths(1, null, 4), '1 active, IPv4');
+    expect(await paths(0, 2, null), '0 active, 2 broken');
+    expect(await paths(1, 0, null), '1 active, 0 broken');
+    expect(await paths(0, 0, null, 'it'), 'nessuno');
+    expect(await paths(1, 1, 4, 'it'), '1 attivo, 1 interrotto, IPv4');
+    expect(await paths(2, 0, 6, 'it'), '2 attivi, 0 interrotti, IPv6');
+  });
+
   testWidgets('no history and no metrics: only what is known, and no hole beside it', (t) async {
     final node = NetNode(id: 'aaaaaaaaaa', name: 'zoe-pc', online: false, lastSeen: fixtureNow - 2 * _day);
     await host(t, const DeviceDetail(id: 'aaaaaaaaaa'), width: 900, live: withNode(node));
@@ -150,20 +215,18 @@ void main() {
     await t.pump(const Duration(seconds: 10));
   });
 
-  testWidgets('beside the map: a button gives the place back, also when the device is gone', (t) async {
-    for (final id in ['0000000002', 'gone']) {
-      for (final width in [360.0, 900.0]) {
-        var closed = 0;
-        await host(
-          t,
-          DeviceDetail(id: id, onClose: () => closed++),
-          width: width,
-        );
-        final button = find.bySemanticsLabel('Close');
-        expect(t.getSize(button), const Size(48, 48));
-        await t.tap(button);
-        expect(closed, 1);
-      }
+  testWidgets('beside the map: a button gives the place back', (t) async {
+    for (final width in [360.0, 900.0]) {
+      var closed = 0;
+      await host(
+        t,
+        DeviceDetail(id: '0000000002', onClose: () => closed++),
+        width: width,
+      );
+      final button = find.bySemanticsLabel('Close');
+      expect(t.getSize(button), const Size(48, 48));
+      await t.tap(button);
+      expect(closed, 1);
     }
     await t.pump(const Duration(seconds: 1));
   });

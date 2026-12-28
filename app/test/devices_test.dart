@@ -1,6 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netmap/data/api.dart';
 import 'package:netmap/data/live.dart';
@@ -180,6 +186,39 @@ void layout() {
     expect(s.nodes.length, greaterThan(150));
   });
 
+  testWidgets('a long address leaves the name its room', (t) async {
+    const long = 'fd80:56c2:e21c:0:199:9300:abcd:ef12';
+    LiveState with_(String ip) => LiveState(
+      snap: Snapshot(
+        networkId: 'n',
+        networkName: 'n',
+        updatedAt: fixtureNow - 5000,
+        nodes: [
+          NetNode(id: 'a', name: 'alice-workstation-studio', ips: [ip], online: true, link: Link.lan),
+        ],
+      ),
+      receivedAt: fixtureNow - 3000,
+    );
+    for (final size in [const Size(360, 800), phone, const Size(1280, 800)]) {
+      final names = <Rect>[];
+      for (final ip in ['192.168.178.108', long]) {
+        await t.pumpWidget(const SizedBox());
+        await pumpApp(t, location: '/devices', size: size, live: with_(ip));
+        expect(t.takeException(), isNull, reason: '$size $ip');
+        final line = find.descendant(of: find.byType(DeviceRow), matching: find.text(ip));
+        expect(t.getRect(line).right, lessThanOrEqualTo(t.getRect(find.byType(DeviceRow)).right - 16 + .1));
+        final text = t.renderObject<RenderParagraph>(find.descendant(of: line, matching: find.byType(RichText)));
+        // whole when it is short, never on two lines
+        expect(text.didExceedMaxLines, ip == long);
+        expect(text.size.height, 16);
+        names.add(t.getRect(find.descendant(of: find.byType(DeviceRow), matching: find.text('alice-workstation-studio'))));
+      }
+      // as wide as beside the longest IPv4, within a few pixels
+      expect(names.last.height, names.first.height);
+      expect((names.last.width - names.first.width).abs(), lessThan(4), reason: '$size $names');
+    }
+  });
+
   testWidgets('long names and text at twice the size: nothing overflows, in both languages', (t) async {
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     final nodes = [
@@ -227,35 +266,10 @@ void layout() {
 }
 
 void routes() {
-  /// what the browser is told: the address, and whether it takes the place of the last one
-  List<(String, bool)> history(WidgetTester t) {
-    final out = <(String, bool)>[];
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.navigation, (call) async {
-      if (call.method == 'routeInformationUpdated') {
-        final a = call.arguments as Map;
-        out.add((Uri.parse(a['uri'] as String).path, a['replace'] as bool));
-      }
-      return null;
-    });
-    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.navigation, null));
-    return out;
-  }
-
-  /// the browser's back button
-  Future<void> browserAt(WidgetTester t, String path) async {
-    await t.binding.defaultBinaryMessenger.handlePlatformMessage(
-      SystemChannels.navigation.name,
-      const JSONMethodCodec().encodeMethodCall(MethodCall('pushRouteInformation', {'location': path, 'state': null})),
-      (_) {},
-    );
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-  }
-
   Finder inDetail(String text) => find.descendant(of: find.byType(DeviceDetail), matching: find.text(text));
 
   testWidgets('wide: the first choice takes the place of /devices, a tap is a step of its own', (t) async {
-    final steps = history(t);
+    final steps = addresses(t);
     await pumpApp(t, location: '/devices');
     await t.pump();
     expect(steps.last, ('/devices/0000000003', true));
@@ -288,6 +302,85 @@ void routes() {
     await settle(t);
     await browserAt(t, '/devices');
     expect(position().pixels, at);
+  });
+
+  group('wide, nothing chosen: who is watching is not known yet', () {
+    final data = File('test/fixtures/snapshot.json').readAsBytesSync();
+    Api api(Future<http.Response> Function() whoami) => Api(
+      base: Uri.parse('http://netmap.test/'),
+      sse: (_, {required onSnapshot, required onError}) => null,
+      client: MockClient((r) => r.url.path == '/api/whoami' ? whoami() : Future.value(http.Response.bytes(data, 200))),
+    );
+    final you = http.Response('{"ip":"10.147.17.4","name":"alice-phone","id":"0000000003"}', 200);
+
+    testWidgets('it waits, then opens yours', (t) async {
+      final steps = addresses(t);
+      await pumpApp(t, location: '/devices', api: api(() => Future.delayed(const Duration(milliseconds: 1500), () => you)));
+      expect(find.byType(DeviceRow), findsWidgets);
+      expect(find.byType(DeviceDetail), findsNothing);
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+      expect(inDetail('alice-phone'), findsOneWidget);
+      expect(steps.map((s) => s.$1), isNot(contains('/devices/0000000002')));
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a failed answer is asked for again in the meantime', (t) async {
+      var n = 0;
+      await pumpApp(t, location: '/devices', api: api(() async => n++ == 0 ? http.Response('down', 502) : you));
+      await t.pump();
+      expect(inDetail('alice-phone'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('not for ever: then the first device', (t) async {
+      await pumpApp(t, location: '/devices', api: api(() => Completer<http.Response>().future));
+      expect(find.byType(DeviceDetail), findsNothing);
+      await t.pump(const Duration(seconds: 2));
+      await t.pump();
+      expect(inDetail('alice-pc'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a visitor who is not a member waits for nothing', (t) async {
+      await pumpApp(t, location: '/devices', api: api(() async => http.Response('{"ip":"192.168.1.5"}', 200)));
+      await t.pump();
+      expect(find.byType(DeviceDetail), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('the filter goes with the address: it is there after another page, and back does not walk through filters', (t) async {
+    Finder filter(String word) => find.descendant(of: find.byType(FilterTiles<DeviceStatus?>), matching: find.text(word));
+    for (final (size, start) in [(phone, '/devices'), (const Size(1280, 800), '/devices/0000000003')]) {
+      await t.pumpWidget(const SizedBox());
+      final steps = addresses(t);
+      await pumpApp(t, location: start, size: size, locale: const Locale('en'));
+      steps.clear();
+      await t.tap(filter('Offline'));
+      await settle(t);
+      await t.tap(filter('Direct'));
+      await settle(t);
+      expect(steps, [('$start?f=offline', true), ('$start?f=direct', true)]);
+      expect(find.byType(DeviceRow), findsNWidgets(4));
+      // a device keeps it, and so does the way back
+      await t.tap(row('bob-phone'));
+      await settle(t);
+      expect(steps.last, ('/devices/0000000005?f=direct', false));
+      if (size == phone) {
+        await t.tap(find.text('Back'));
+        await settle(t);
+        expect(find.byType(DeviceRow), findsNWidgets(4));
+        expect(steps.last.$1, '/devices?f=direct');
+      }
+      // from another page
+      final left = steps.last.$1;
+      await t.tap(find.bySemanticsLabel('Network').first);
+      await settle(t);
+      expect(find.byType(FilterTiles<DeviceStatus?>), findsNothing);
+      await browserAt(t, left);
+      expect(find.byType(DeviceRow), findsNWidgets(4));
+    }
   });
 
   testWidgets('a shared link to nobody says so', (t) async {
