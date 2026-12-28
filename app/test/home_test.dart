@@ -15,7 +15,7 @@ void main() {
     expect(find.text('Ciao Alice'), findsOneWidget);
     expect(find.text('Tramite relay'), findsWidgets);
     expect(find.text('10.147.17.4'), findsOneWidget);
-    // the legend counts what the map draws: the same words, with numbers
+    // the lanes count what the map draws: the same words, with numbers
     expect(find.bySemanticsLabel('Diretto: 4'), findsOneWidget);
     expect(find.bySemanticsLabel('Offline: 4'), findsOneWidget);
     expect(find.bySemanticsLabel('Inattivo: 1'), findsOneWidget);

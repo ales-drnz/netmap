@@ -1,325 +1,462 @@
-// The map, the hub and a lane per state: pan, zoom, select. It fits the whole network into
-// the part of the screen that panels leave free, and keeps the viewer's own
-// pan and zoom once they move it.
+// The map: the hub and a lane for each state. Beside the pane of a wide
+// window it can be moved and zoomed; in a narrow one it is a part of the page
+// that scrolls.
 //
-// Keyboard: when the map has focus, arrows move between devices, Enter opens
-// the selected one, + and - zoom, 0 fits everything again.
+// Keyboard, wide: the map is one stop for Tab; the arrows move between
+// devices, Enter opens one, Escape closes it, + and - zoom, 0 shows all.
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/live.dart';
-import '../data/model.dart';
 import '../l10n/app_localizations.dart';
-import '../l10n/words.dart';
-import 'layout.dart';
-import 'map_painter.dart';
+import '../theme/theme.dart';
+import '../widgets/pressable.dart';
+import 'connectors.dart';
+import 'lanes.dart';
+import 'map_parts.dart';
+import 'map_state.dart';
+import 'viewport.dart';
 
-/// The device selected on the map (null = none).
-class SelectedDevice extends Notifier<String?> {
-  @override
-  String? build() => null;
-  void select(String? id) => state = id;
+/// Lays the map out only when something it depends on has changed.
+class _LayoutMemo {
+  Object? _of;
+  MapLayout? _layout;
+  NameRoom? _names;
+
+  NameRoom names(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return _names?.scaler == scaler ? _names! : _names = NameRoom(scaler);
+  }
+
+  MapLayout call(Object of, MapLayout Function() make) {
+    if (_layout == null || _of != of) {
+      _of = of;
+      _layout = make();
+    }
+    return _layout!;
+  }
 }
 
-final selectedDeviceProvider = NotifierProvider<SelectedDevice, String?>(SelectedDevice.new);
-
-/// The map's layout for the shape of its free area: taller than wide
-/// (phones: the lanes go below the hub) and how wide for how tall.
-final mapLayoutProvider = Provider.family<MapLayout, ({bool narrow, double aspect})>((ref, area) {
-  final people = ref.watch(networkProvider.select((n) => n?.people));
-  if (people == null) return MapLayout.empty;
-  final me = ref.watch(networkProvider.select((n) => n?.me?.id));
-  return layoutMap(people, meId: me, narrow: area.narrow, aspect: area.aspect);
-});
-
-/// Lets the zoom buttons drive the map from outside it.
-class MapController extends ChangeNotifier {
-  _MapViewState? _state;
-  void zoomBy(double f) => _state?._zoomBy(f);
-  void fit() => _state?._fit();
-}
+/// the hub's name; with no device at all, that too
+String _hubText(L l, MapContent content) => [content.hub ?? l.hub, if (content.lanes.isEmpty) l.netDevicesCount(0)].join('\n');
 
 class MapView extends ConsumerStatefulWidget {
-  const MapView({super.key, required this.controller, this.obstruction = EdgeInsets.zero, this.narrow, this.onOpen});
-  final MapController controller;
-
-  /// parts of the view covered by panels: the fit keeps the map out of them
-  final EdgeInsets obstruction;
-
-  /// a phone-sized window: the lanes go below the hub and the map fits the
-  /// width (null: when the free area is taller than wide)
-  final bool? narrow;
-
-  /// a device was opened (tap, Enter)
-  final void Function(String id)? onOpen;
+  const MapView({super.key, required this.viewport});
+  final MapViewport viewport;
 
   @override
-  ConsumerState<MapView> createState() => _MapViewState();
+  ConsumerState<MapView> createState() => MapViewState();
 }
 
-class _MapViewState extends ConsumerState<MapView> {
-  final _transform = TransformationController();
+class MapViewState extends ConsumerState<MapView> {
   final _focus = FocusNode(debugLabel: 'map');
-  Size _viewport = Size.zero;
-  Rect? _fittedBounds;
-  bool _userMoved = false;
-  bool _focusVisible = false;
+  final _nodes = <String, FocusNode>{};
+  final _memo = _LayoutMemo();
+  MapLayout? _layout;
+  double _lastScale = 1;
 
-  /// current zoom (x axis: the map is never rotated; z stays 1, so
-  /// getMaxScaleOnAxis would never go below 1)
-  double get _zoom => _transform.value.storage[0];
+  /// the focus came with a press: no ring around the map until a key is used
+  bool _pressed = false;
+
+  MapViewport get _viewport => widget.viewport;
 
   @override
   void initState() {
     super.initState();
-    widget.controller._state = this;
-    _focus.addListener(
-      () => setState(() => _focusVisible = _focus.hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional),
-    );
-  }
-
-  @override
-  void didUpdateWidget(MapView old) {
-    super.didUpdateWidget(old);
-    widget.controller._state = this;
-    if (old.obstruction != widget.obstruction && !_userMoved) _fittedBounds = null;
+    _focus.addListener(_focusChanged);
   }
 
   @override
   void dispose() {
-    _transform.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  // ---------- view ----------
-
-  Rect get _free => widget.obstruction.deflateRect(Offset.zero & _viewport);
-
-  /// the free area's shape, from the last build
-  ({bool narrow, double aspect}) _area = (narrow: false, aspect: 1.6);
-
-  MapLayout get _layout => ref.read(mapLayoutProvider(_area));
-
-  Matrix4 _fitMatrix(MapLayout layout) {
-    final free = _free;
-    final b = layout.bounds;
-    var s = math.min(free.width / b.width, free.height / b.height).clamp(.18, 1.15);
-    // taller than wide (phones): if the whole map would be too small to read
-    // the names, fit its width instead, from the top; the rest is a pan away
-    final byWidth = _area.narrow && s < namesMinScale;
-    if (byWidth) s = (free.width / b.width).clamp(.18, 1.15);
-    // child coordinates are world - bounds.topLeft
-    final tx = free.center.dx - (b.width / 2) * s;
-    final ty = byWidth ? free.top : free.center.dy - (b.height / 2) * s;
-    return Matrix4.identity()
-      ..translateByDouble(tx, ty, 0, 1)
-      ..scaleByDouble(s, s, 1, 1);
+  void _focusChanged() {
+    if (!_focus.hasFocus) _pressed = false;
+    setState(() {});
   }
 
-  void _fit() {
-    final layout = _layout;
-    _userMoved = false;
-    _fittedBounds = layout.bounds;
-    _transform.value = _fitMatrix(layout);
+  void _open(String id) {
+    ref.read(selectedDeviceProvider.notifier).select(id);
+    ref.read(openDeviceProvider.notifier).select(id);
+    // after a press the arrows go on from here
+    if (!(_nodes[id]?.hasPrimaryFocus ?? false)) _focusByPress();
   }
 
-  void _zoomBy(double f) {
-    _userMoved = true;
-    final c = _free.center;
-    final s = _zoom;
-    final target = (s * f).clamp(.15, 3.0) / s;
-    final m = Matrix4.identity()
-      ..translateByDouble(c.dx, c.dy, 0, 1)
-      ..scaleByDouble(target, target, 1, 1)
-      ..translateByDouble(-c.dx, -c.dy, 0, 1)
-      ..multiply(_transform.value);
-    _transform.value = m;
+  void _focusByPress() {
+    _pressed = true;
+    _focus.requestFocus();
   }
 
-  void _centerOn(Offset world) {
-    final layout = _layout;
-    final s = _zoom;
-    final child = world - layout.bounds.topLeft;
-    final now = MatrixUtils.transformPoint(_transform.value, child);
-    final free = _free.deflate(40);
-    if (free.contains(now)) return;
-    final d = free.center - now;
-    _transform.value = Matrix4.identity()
-      ..translateByDouble(d.dx, d.dy, 0, 1)
-      ..multiply(_transform.value);
-    _userMoved = true;
-    assert(s > 0);
-  }
-
-  // ---------- input ----------
-
-  MapNode? _hit(MapLayout layout, Offset child) {
-    final world = child + layout.bounds.topLeft;
-    MapNode? best;
-    // a finger-sized area: at least 24 dp around each device on screen
-    var bestD = math.max(34.0, 26 / _zoom);
-    for (final n in layout.nodes) {
-      final d = (n.pos - world).distance;
-      if (d < bestD) {
-        bestD = d;
-        best = n;
-      }
-    }
-    return best;
-  }
-
-  void _open(MapNode n) {
-    ref.read(selectedDeviceProvider.notifier).select(n.device.id);
-    widget.onOpen?.call(n.device.id);
+  /// Closes the open device. [refocus]: the focus was on something that goes
+  /// away with it.
+  void close({bool refocus = false}) {
+    final id = ref.read(openDeviceProvider);
+    ref.read(openDeviceProvider.notifier).select(null);
+    if (refocus) (_nodes[id] ?? _focus).requestFocus();
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
-    final layout = _layout;
-    if (layout.nodes.isEmpty) return KeyEventResult.ignored;
-    final sel = ref.read(selectedDeviceProvider);
-    final cur = sel == null ? null : layout.byId(sel);
-    final k = e.logicalKey;
-    Offset? dir;
-    if (k == LogicalKeyboardKey.arrowRight) dir = const Offset(1, 0);
-    if (k == LogicalKeyboardKey.arrowLeft) dir = const Offset(-1, 0);
-    if (k == LogicalKeyboardKey.arrowDown) dir = const Offset(0, 1);
-    if (k == LogicalKeyboardKey.arrowUp) dir = const Offset(0, -1);
-    if (dir != null) {
-      final next = cur == null ? layout.nodes.first : _nearestIn(layout, cur, dir) ?? cur;
-      ref.read(selectedDeviceProvider.notifier).select(next.device.id);
-      _centerOn(next.pos);
-      setState(() => _focusVisible = true);
-      return KeyEventResult.handled;
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (_pressed) setState(() => _pressed = false);
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+        _go(const Offset(1, 0));
+      case LogicalKeyboardKey.arrowLeft:
+        _go(const Offset(-1, 0));
+      case LogicalKeyboardKey.arrowDown:
+        _go(const Offset(0, 1));
+      case LogicalKeyboardKey.arrowUp:
+        _go(const Offset(0, -1));
+      case LogicalKeyboardKey.equal || LogicalKeyboardKey.add || LogicalKeyboardKey.numpadAdd:
+        _viewport.zoomBy(1.25);
+      case LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract:
+        _viewport.zoomBy(.8);
+      case LogicalKeyboardKey.digit0 || LogicalKeyboardKey.numpad0:
+        _viewport.showAll();
+      // (with a device open, Escape closes it: see MapPage)
+      case LogicalKeyboardKey.escape when ref.read(openDeviceProvider) == null && ref.read(selectedDeviceProvider) != null:
+        ref.read(selectedDeviceProvider.notifier).select(null);
+        _focus.requestFocus();
+      default:
+        return KeyEventResult.ignored;
     }
-    if ((k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) && cur != null) {
-      _open(cur);
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd) {
-      _zoomBy(1.25);
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract) {
-      _zoomBy(.8);
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0) {
-      _fit();
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.escape && cur != null) {
-      ref.read(selectedDeviceProvider.notifier).select(null);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    return KeyEventResult.handled;
   }
 
-  /// the closest device in direction [dir] (within ±60°)
-  MapNode? _nearestIn(MapLayout layout, MapNode from, Offset dir) {
-    MapNode? best;
-    var bestScore = double.infinity;
-    for (final n in layout.nodes) {
-      if (n == from) continue;
-      final v = n.pos - from.pos;
-      final along = v.dx * dir.dx + v.dy * dir.dy;
-      if (along <= 0) continue;
-      final across = (v.dx * dir.dy - v.dy * dir.dx).abs();
-      if (across > along * 1.8) continue;
-      final score = along + across * 2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = n;
-      }
+  void _go(Offset direction) {
+    final next = _layout?.next(ref.read(selectedDeviceProvider), direction) ?? _layout?.cell(ref.read(selectedDeviceProvider));
+    if (next == null) return;
+    ref.read(selectedDeviceProvider.notifier).select(next.device.id);
+    _viewport.reveal(next.rect);
+    _nodes[next.device.id]?.requestFocus();
+  }
+
+  void _onSignal(PointerSignalEvent e) => GestureBinding.instance.pointerSignalResolver.register(e, (e) {
+    switch (e) {
+      case PointerScrollEvent():
+        _viewport.zoomBy(math.exp(-e.scrollDelta.dy / 500), focus: e.localPosition);
+      case PointerScaleEvent():
+        _viewport.zoomBy(e.scale, focus: e.localPosition);
     }
-    return best;
+  });
+
+  void _onScale(ScaleUpdateDetails d) {
+    _viewport.panBy(d.focalPointDelta);
+    _viewport.zoomBy(d.scale / _lastScale, focus: d.localFocalPoint);
+    _lastScale = d.scale;
+  }
+
+  MapLayout _place(BuildContext context, MapContent content, Size window) {
+    final g = PageGeometry.of(context);
+    final hub = _hubText(L.of(context), content);
+    final names = _memo.names(context);
+    final top = g.top + MediaQuery.paddingOf(context).top;
+    final area = Rect.fromLTRB(g.contentStart, top, window.width - Gaps.pane, math.max(top + 1, window.height - Gaps.pane));
+    final layout = _memo((
+      content,
+      area,
+      names,
+      hub,
+    ), () => layoutWide(content.lanes, area.size, names.room, hubName: names.hubName(hub, 104)));
+    final scale = homeScale(layout, area.size);
+    _viewport.settle(area, (at: area.topLeft + Offset(0, (area.height - layout.size.height * scale) / 2), scale: scale));
+    return _layout = layout;
   }
 
   @override
   Widget build(BuildContext context) {
-    // the map fills the window: its free area is the window's less the panels
-    // (not counting the right side, where a device's panel comes and goes:
-    // opening one must not re-flow the map)
-    final free = widget.obstruction.copyWith(right: 0).deflateRect(Offset.zero & MediaQuery.sizeOf(context));
-    // (the aspect in steps of 0.1: a small resize does not move the devices)
-    final aspect = free.height <= 0 ? 1.6 : ((free.width / free.height) * 10).round() / 10;
-    _area = (narrow: widget.narrow ?? free.width < free.height, aspect: aspect.clamp(.5, 4.0).toDouble());
-    final layout = ref.watch(mapLayoutProvider(_area));
-    final net = ref.watch(networkProvider);
-    final selected = ref.watch(selectedDeviceProvider);
+    final content = ref.watch(mapContentProvider);
     final l = L.of(context);
-    final style = MapStyle(context);
-
-    return LayoutBuilder(
-      builder: (context, box) {
-        final size = box.biggest;
-        if (size != _viewport) {
-          _viewport = size;
-          if (!_userMoved) _fittedBounds = null;
-        }
-        // refit while the viewer hasn't moved the map and the network changed shape
-        if (!_userMoved && _fittedBounds != layout.bounds && size.width > 0) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _fit();
-          });
-          _fittedBounds = layout.bounds;
-          _transform.value = _fitMatrix(layout);
-        }
-        return Focus(
-          focusNode: _focus,
-          onKeyEvent: _onKey,
-          child: Semantics(
-            label: l.mapLabel,
-            hint: l.mapHint,
-            child: InteractiveViewer(
-              transformationController: _transform,
-              constrained: false,
-              boundaryMargin: const EdgeInsets.all(double.infinity),
-              minScale: .15,
-              maxScale: 3,
-              onInteractionStart: (_) => _userMoved = true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) {
-                  _focus.requestFocus();
-                  final n = _hit(layout, d.localPosition);
-                  if (n != null) {
-                    _open(n);
-                  } else {
-                    ref.read(selectedDeviceProvider.notifier).select(null);
-                  }
-                },
-                child: AnimatedBuilder(
-                  // the zoom decides the level of detail: labels and icons
-                  animation: _transform,
-                  builder: (context, _) => CustomPaint(
-                    size: layout.bounds.size,
-                    painter: MapPainter(
-                      layout: layout,
-                      style: style,
-                      origin: layout.bounds.topLeft,
-                      scale: _zoom,
-                      hubName: net?.hub?.name,
-                      youWord: l.you,
-                      hubWord: l.hub,
-                      rankWords: [for (final s in DeviceStatus.values) l.status(s)],
-                      meId: net?.me?.id,
-                      selectedId: selected,
-                      focusVisible: _focusVisible,
-                      semanticLabel: (n) => l.deviceLabel(n.device, you: n.device.id == net?.me?.id),
-                      onTapNode: _open,
+    final ring = _focus.hasPrimaryFocus && !_pressed && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: l.mapLabel,
+        hint: l.mapHint,
+        child: Listener(
+          onPointerSignal: _onSignal,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: () {
+              close();
+              _focusByPress();
+            },
+            onScaleStart: (_) => _lastScale = 1,
+            onScaleUpdate: _onScale,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final layout = _place(context, content, box.biggest);
+                return Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: layout.size.width,
+                      height: layout.size.height,
+                      child: ListenableBuilder(
+                        listenable: _viewport,
+                        builder: (context, world) => Transform(
+                          transform: Matrix4.identity()
+                            ..translateByDouble(_viewport.place.at.dx, _viewport.place.at.dy, 0, 1)
+                            ..scaleByDouble(_viewport.place.scale, _viewport.place.scale, 1, 1),
+                          child: world,
+                        ),
+                        child: RepaintBoundary(
+                          child: MapWorld(content: content, layout: layout, hubText: _hubText(l, content), onOpen: _open, nodes: _nodes),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
+                    if (ring)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: context.colors.primary, width: Pressable.ringWidth),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
+}
+
+/// The map in a page that scrolls. A device opens on its own page.
+class NarrowMap extends ConsumerStatefulWidget {
+  const NarrowMap({super.key});
+
+  @override
+  ConsumerState<NarrowMap> createState() => _NarrowMapState();
+}
+
+class _NarrowMapState extends ConsumerState<NarrowMap> {
+  final _memo = _LayoutMemo();
+
+  @override
+  Widget build(BuildContext context) {
+    final content = ref.watch(mapContentProvider);
+    final dots = ref.watch(showDotsProvider);
+    final l = L.of(context);
+    final phone = WindowSize.of(context) == WindowSize.compact;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: l.mapLabel,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final names = _memo.names(context);
+          final layout = _memo((
+            content,
+            box.maxWidth,
+            names,
+            phone,
+            dots,
+          ), () => layoutNarrow(content.lanes, box.maxWidth, names.room, phone: phone, dots: dots));
+          return SizedBox(
+            height: layout.size.height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: MapWorld(
+                    content: content,
+                    dots: dots,
+                    layout: layout,
+                    phone: phone,
+                    hubText: _hubText(l, content),
+                    onOpen: (id) => context.go('/devices/$id'),
+                  ),
+                ),
+                if (content.lanes.isNotEmpty)
+                  Positioned(
+                    right: 0,
+                    top: (hubSizeNarrow - minTarget) / 2,
+                    child: Pressable(
+                      onPressed: ref.read(showDotsProvider.notifier).toggle,
+                      color: context.colors.surfaceContainer,
+                      pressedCorners: Corners.all(Corners.pressed),
+                      selected: dots,
+                      tooltip: l.zoomFit,
+                      label: l.zoomFit,
+                      child: Icon(dots ? Symbols.add_rounded : Symbols.fit_screen_rounded),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Everything in its place. When a device changes lane, or names go, each part
+/// travels from where it was; when only the window changes it is there at once.
+class MapWorld extends ConsumerStatefulWidget {
+  const MapWorld({
+    super.key,
+    required this.content,
+    required this.layout,
+    required this.hubText,
+    required this.onOpen,
+    this.nodes,
+    this.dots = false,
+    this.phone = false,
+  });
+  final MapContent content;
+  final MapLayout layout;
+  final String hubText;
+  final void Function(String id) onOpen;
+
+  /// see [MapCell.nodes]
+  final Map<String, FocusNode>? nodes;
+  final bool dots;
+  final bool phone;
+
+  @override
+  ConsumerState<MapWorld> createState() => _MapWorldState();
+}
+
+class _MapWorldState extends ConsumerState<MapWorld> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController.unbounded(vsync: this, value: 1);
+  late MapLayout _from = widget.layout;
+
+  /// the devices that change lane: they pass over the others
+  Set<String> _travelling = const {};
+
+  @override
+  void didUpdateWidget(MapWorld old) {
+    super.didUpdateWidget(old);
+    if (identical(old.layout, widget.layout)) return;
+    final moves = (old.content != widget.content || old.dots != widget.dots) && old.layout.wide == widget.layout.wide;
+    if (!moves || Motion.reduced(context)) {
+      _t.value = 1;
+      return;
+    }
+    _from = old.layout.lerpFrom(_from, _t.value);
+    final lanes = {for (final c in old.layout.cells) c.device.id: c.device.status};
+    _travelling = {
+      for (final c in widget.layout.cells)
+        if (lanes[c.device.id] case final before? when before != c.device.status) c.device.id,
+    };
+    runSpring(_t, Motion.defaultSpatial);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.reduced(context) && _t.isAnimating) _t.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = widget.layout;
+    final wide = layout.wide;
+    final dashed = ref.watch(staleProvider);
+    final colors = context.links;
+
+    // made once, not at every frame of a motion: only their places change then
+    Widget ordered(int at, Widget child) => MergeSemantics(
+      child: Semantics(sortKey: OrdinalSortKey(at.toDouble()), child: child),
+    );
+    var order = 0;
+    final hub = ordered(order++, _HubName(text: widget.hubText, wide: wide));
+    final bodies = [for (final _ in layout.lanes) LaneBody(phone: widget.phone)];
+    final heads = <Widget>[];
+    final cells = <Widget>[];
+    var next = 0;
+    for (final lane in layout.lanes) {
+      heads.add(ordered(order++, LaneHead(box: lane, phone: widget.phone)));
+      for (final _ in lane.lane.devices) {
+        cells.add(ordered(order++, MapCell(box: layout.cells[next++], onOpen: widget.onOpen, nodes: widget.nodes)));
+      }
+    }
+    final bands = [for (final b in layout.bands) PersonBand(box: b)];
+    final ball = HubMark(wide: wide);
+
+    return FocusRingLayer(
+      child: AnimatedBuilder(
+        animation: _t,
+        builder: (context, _) {
+          final now = layout.lerpFrom(_from, _t.value);
+          Widget cell(int i) => Positioned.fromRect(key: ValueKey(now.cells[i].device.id), rect: now.cells[i].rect, child: cells[i]);
+          bool travels(int i) => _t.value != 1 && _travelling.contains(now.cells[i].device.id);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                key: const ValueKey('connectors'),
+                child: CustomPaint(
+                  painter: Connectors(layout: now, colors: colors, dashed: dashed),
+                ),
+              ),
+              Positioned.fromRect(key: const ValueKey('hub'), rect: now.hub, child: ball),
+              Positioned(
+                key: const ValueKey('hub name'),
+                left: wide ? 0 : now.hub.right + Gaps.row,
+                top: wide ? now.hub.bottom + 8 : 0,
+                width: wide ? 104 : math.max(0, layout.size.width - hubSizeNarrow - minTarget - 2 * Gaps.row),
+                height: wide ? null : hubSizeNarrow,
+                child: hub,
+              ),
+              for (final (i, l) in now.lanes.indexed) ...[
+                Positioned.fromRect(key: ValueKey((l.lane.status, 'body')), rect: l.body, child: bodies[i]),
+                Positioned.fromRect(key: ValueKey((l.lane.status, 'head')), rect: l.head, child: heads[i]),
+              ],
+              for (final (i, b) in now.bands.indexed)
+                Positioned.fromRect(key: ValueKey((b.status, b.group.owner)), rect: b.rect, child: bands[i]),
+              for (var i = 0; i < cells.length; i++)
+                if (!travels(i)) cell(i),
+              for (var i = 0; i < cells.length; i++)
+                if (travels(i)) cell(i),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HubName extends StatelessWidget {
+  const _HubName({required this.text, required this.wide});
+  final String text;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: wide ? Alignment.topCenter : AlignmentDirectional.centerStart,
+    heightFactor: wide ? 1 : null,
+    child: Text(
+      text,
+      textAlign: wide ? TextAlign.center : null,
+      maxLines: wide ? HubMark.maxLines : 2,
+      overflow: TextOverflow.ellipsis,
+      style: wide ? HubMark.nameStyle : AppText.title,
+    ),
+  );
 }

@@ -1,12 +1,29 @@
 import 'dart:ui';
 
+import 'package:flutter/painting.dart' show TextScaler;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netmap/data/api.dart';
 import 'package:netmap/data/model.dart';
-import 'package:netmap/map/layout.dart';
-import 'package:netmap/map/shapes.dart';
+import 'package:netmap/map/lanes.dart';
+import 'package:netmap/map/map_parts.dart';
 
 import '../data/helpers.dart';
+import 'networks.dart';
+
+/// names measured as the app draws them
+final TextRoom text = NameRoom(TextScaler.noScaling).room;
+
+/// the part of a window left for the map: see PageGeometry
+Size areaOf(double width, double height) => Size(switch (width) {
+  1080 => 648,
+  1280 => 808,
+  1440 => 968,
+  _ => 1276, // 1920
+}, height - 144);
+
+MapLayout wide(List<Lane> lanes, double width, double height, {TextRoom? room}) => layoutWide(lanes, areaOf(width, height), room ?? text);
+
+Map<DeviceStatus, LaneStep> stepsOf(MapLayout l) => {for (final b in l.lanes) b.lane.status: b.step};
 
 /// a letters-only owner name (trailing digits would be ignored when grouping)
 String who(int p) => p == 0 ? 'me' : String.fromCharCodes([for (var x = p; x > 0; x ~/= 26) 97 + x % 26]);
@@ -39,57 +56,58 @@ List<Person> network(int people) {
 
 String meId(List<Person> people) => people.first.devices.first.id;
 
-void main() {
-  for (final narrow in [false, true]) {
-    final where = narrow ? 'narrow' : 'wide';
+final Map<String, MapLayout Function(List<Lane>)> places = {
+  'wide': (l) => wide(l, 1440, 900),
+  'tablet': (l) => layoutNarrow(l, 720, text, phone: false),
+  'phone': (l) => layoutNarrow(l, 358, text, phone: true),
+  'phone, dots': (l) => layoutNarrow(l, 358, text, phone: true, dots: true),
+};
 
+void main() {
+  for (final MapEntry(key: where, value: lay) in places.entries) {
     test('$where: each lane holds exactly its state\'s devices, in person order', () {
       final people = network(30);
-      final l = layoutMap(people, meId: meId(people), narrow: narrow);
+      final l = lay(lanesOf(people, meId: meId(people)));
       final all = [for (final p in people) ...p.devices];
-      expect(l.nodes, hasLength(all.length));
+      expect(l.cells, hasLength(all.length));
       var lastBottom = double.negativeInfinity;
-      for (var rank = 0; rank <= 5; rank++) {
+      for (final status in DeviceStatus.values) {
         final expected = [
           for (final d in all)
-            if (stateRank(d) == rank) d.id,
+            if (d.status == status) d.id,
         ];
-        final lane = l.nodes.where((n) => stateRank(n.device) == rank).toList()..sort((a, b) => a.index.compareTo(b.index));
-        expect([for (final n in lane) n.device.id], expected, reason: 'lane $rank');
-        if (lane.isEmpty) continue;
+        final cells = l.cells.where((c) => c.device.status == status).toList();
+        expect([for (final c in cells) c.device.id], expected, reason: '$status');
+        final box = l.lanes.where((b) => b.lane.status == status).firstOrNull;
+        // an empty lane is not drawn
+        expect(box == null, expected.isEmpty);
+        if (box == null) continue;
         // lanes are stacked: none reaches into another
-        final top = lane.map((n) => n.pos.dy).reduce((a, b) => a < b ? a : b);
-        expect(top, greaterThan(lastBottom));
-        lastBottom = lane.map((n) => n.pos.dy).reduce((a, b) => a > b ? a : b);
+        expect(box.rect.top, greaterThan(lastBottom));
+        lastBottom = box.rect.bottom;
+        for (final c in cells) {
+          expect(box.body.inflate(.1).contains(c.rect.topLeft) && box.body.inflate(.1).contains(c.rect.bottomRight), isTrue);
+        }
       }
     });
 
     test('$where: a person\'s devices sit together, on one row unless wider than a row', () {
       final people = network(40);
-      final l = layoutMap(people, meId: meId(people), narrow: narrow);
-      final cols = l.columns;
-      final order = [for (final n in l.nodes) n.device.id];
+      final l = lay(lanesOf(people, meId: meId(people)));
+      final order = [for (final c in l.cells) c.device.id];
       for (final p in people) {
-        for (var rank = 0; rank <= 5; rank++) {
-          final mine = [
-            for (final n in l.nodes)
-              if (n.device.owner == p.key && stateRank(n.device) == rank) n,
-          ];
+        for (final box in l.lanes) {
+          final mine = l.cells.where((c) => c.group.owner == p.key && c.device.status == box.lane.status).toList();
           if (mine.isEmpty) continue;
           // contiguous in reading order
-          final at = [for (final n in mine) order.indexOf(n.device.id)]..sort();
-          expect(at.last - at.first, mine.length - 1, reason: '${p.key} in lane $rank');
-          final rows = mine.map((n) => n.pos.dy).toSet();
-          if (mine.length <= cols) {
-            expect(rows, hasLength(1), reason: '${p.key} broken across rows');
-          } else {
-            expect(rows, hasLength((mine.length / cols).ceil()));
-          }
-          if (mine.length >= 2) {
-            expect(l.grouped.containsAll(mine.map((n) => n.device.id)), isTrue);
-          } else {
-            expect(l.grouped.contains(mine.single.device.id), isFalse);
-          }
+          final at = [for (final c in mine) order.indexOf(c.device.id)];
+          expect(at.last - at.first, mine.length - 1, reason: '${p.key} in lane ${box.lane.status}');
+          final room = l.size.width - box.body.left - 2 * box.step.body.width;
+          final perRow = ((room + .1) / mine.first.rect.width).floor();
+          expect(mine.map((c) => c.rect.top).toSet(), hasLength((mine.length / perRow).ceil()), reason: '${p.key} broken across rows');
+          // two or more are on their owner's band, one is not
+          final band = l.bands.where((b) => b.status == box.lane.status && b.group.owner == p.key).firstOrNull;
+          expect(band != null, mine.length >= 2);
         }
       }
     });
@@ -97,62 +115,174 @@ void main() {
     test('$where: nothing overlaps, even with 200 devices, and it is fast', () {
       final people = network(90);
       expect(people.expand((p) => p.devices).length, greaterThanOrEqualTo(200));
+      final lanes = lanesOf(people, meId: meId(people));
       final sw = Stopwatch()..start();
-      final l = layoutMap(people, meId: meId(people), narrow: narrow);
+      final l = lay(lanes);
       sw.stop();
       expect(sw.elapsedMilliseconds, lessThan(500));
 
-      final cells = [for (final n in l.nodes) nodeRect(n.pos)];
-      for (var a = 0; a < cells.length; a++) {
-        for (var b = a + 1; b < cells.length; b++) {
-          expect(cells[a].overlaps(cells[b]), isFalse, reason: '${l.nodes[a].device.name} overlaps ${l.nodes[b].device.name}');
+      for (final (i, a) in l.cells.indexed) {
+        for (final b in l.cells.skip(i + 1)) {
+          expect(a.rect.deflate(.01).overlaps(b.rect.deflate(.01)), isFalse, reason: '${a.device.name} overlaps ${b.device.name}');
+        }
+        expect(a.rect.overlaps(l.hub), isFalse);
+      }
+      // an owner's band holds exactly their devices
+      for (final b in l.bands) {
+        for (final c in l.cells) {
+          final theirs = c.group.owner == b.group.owner && c.device.status == b.status;
+          final r = c.rect.deflate(.01);
+          expect(theirs ? b.rect.contains(r.topLeft) && b.rect.contains(r.bottomRight) : !b.rect.overlaps(r), isTrue);
         }
       }
-      final hub = Rect.fromCircle(center: Offset.zero, radius: MapLayout.hubRadius + 8);
-      expect(cells.any((r) => r.overlaps(hub)), isFalse);
-      // an owner's band holds exactly their devices' circles, and touches no
-      // one else's circle or any name
-      for (final s in l.shapes.whereType<GroupBand>()) {
-        final r = s.rect;
-        for (final n in l.nodes) {
-          final circle = Rect.fromCircle(center: n.pos, radius: MapLayout.nodeRadius);
-          final name = Rect.fromLTRB(
-            n.pos.dx - nameW / 2,
-            n.pos.dy + MapLayout.nodeRadius + 10,
-            n.pos.dx + nameW / 2,
-            n.pos.dy + MapLayout.nodeRadius + 26,
-          );
-          expect(name.overlaps(r), isFalse, reason: 'band over the name of ${n.device.name}');
-          if (s.ids.contains(n.device.id) && (n.pos.dy - r.center.dy).abs() < 1) {
-            expect(r.contains(circle.topLeft) && r.contains(circle.bottomRight), isTrue, reason: '${n.device.name} off its band');
-          } else {
-            expect(circle.overlaps(r), isFalse, reason: 'band under ${n.device.name}');
-          }
-        }
-      }
-      for (final n in l.nodes) {
-        expect(l.bounds.contains(n.pos), isTrue);
+    });
+
+    test('$where: deterministic, and in reading order', () {
+      final a = lay(lanesOf(network(30))), b = lay(lanesOf(network(30)));
+      expect([for (final c in a.cells) c.rect], [for (final c in b.cells) c.rect]);
+      for (final (i, c) in a.cells.indexed.skip(1)) {
+        final before = a.cells[i - 1].rect;
+        expect(c.rect.top > before.top || (c.rect.left > before.left && c.rect.top > before.top - .1), isTrue);
       }
     });
   }
 
-  test('your devices are labelled with the "you" word, others with their name', () {
+  test('your devices are marked as yours, on your band', () {
     final people = network(12);
-    final l = layoutMap(people, meId: meId(people));
-    final owners = [for (final t in l.shapes.whereType<MapText>()) t.words].where((w) => w is! StateCount).toList();
-    expect(owners.whereType<YouWord>(), isNotEmpty);
-    expect(owners.whereType<Literal>().map((w) => w.text), isNot(contains('Mex')));
+    final l = wide(lanesOf(people, meId: meId(people)), 1440, 900);
+    expect(l.bands.where((b) => b.group.mine), isNotEmpty);
+    expect(l.bands.where((b) => b.group.mine).map((b) => b.group.owner).toSet(), {'mex'});
+    expect(l.cells.where((c) => c.device.you).single.device.id, meId(people));
   });
 
-  test('deterministic: the same network gives the same map', () {
-    final a = layoutMap(network(30)), b = layoutMap(network(30));
-    expect([for (final n in a.nodes) n.pos], [for (final n in b.nodes) n.pos]);
+  group('the step', () {
+    test('13 devices: larger with the window', () {
+      final lanes = lanesIn(smallNetwork());
+      for (final (w, h, step) in [
+        (1080.0, 800.0, LaneStep.d3),
+        (1280.0, 800.0, LaneStep.d2),
+        (1440.0, 900.0, LaneStep.d0),
+        (1920.0, 1080.0, LaneStep.dx),
+      ]) {
+        expect(stepsOf(wide(lanes, w, h)).values.toSet(), {step}, reason: '$w');
+      }
+    });
+
+    test('80 devices: names go where they matter least, Relay and No reply last', () {
+      final lanes = lanesIn(bigNetwork());
+      expect(lanes.fold(0, (n, l) => n + l.count), 78);
+      Map<DeviceStatus, LaneStep> split(LaneStep named, LaneStep rest) => {
+        for (final l in lanes) l.status: l.status == DeviceStatus.relay || l.status == DeviceStatus.oneWay ? named : rest,
+      };
+      expect(stepsOf(wide(lanes, 1440, 900)), split(LaneStep.d2, LaneStep.mini));
+      expect(stepsOf(wide(lanes, 1280, 800)), split(LaneStep.d4, LaneStep.dots));
+      expect(stepsOf(wide(lanes, 1080, 800)), split(LaneStep.dots, LaneStep.dots));
+      expect(stepsOf(wide(lanes, 1920, 1080)), split(LaneStep.d4, LaneStep.d4));
+      for (final (w, h) in [(1080.0, 800.0), (1280.0, 800.0), (1440.0, 900.0), (1920.0, 1080.0)]) {
+        expect(homeScale(wide(lanes, w, h), areaOf(w, h)), 1);
+      }
+    });
+
+    test('only what does not fit even as dots is drawn smaller', () {
+      final people = network(120);
+      final l = wide(lanesOf(people), 1080, 600);
+      expect(stepsOf(l).values.toSet(), {LaneStep.dots});
+      final area = areaOf(1080, 600), scale = homeScale(l, area);
+      expect(scale, lessThan(1));
+      expect(l.size.height * scale, moreOrLessEquals(area.height));
+    });
   });
 
-  test('reading order goes top to bottom', () {
-    final l = layoutMap(network(20));
-    final ys = [for (final n in l.nodes) (n.pos.dy / 60).floor()];
-    expect(ys, [...ys]..sort());
-    expect([for (final n in l.nodes) n.index], List.generate(l.nodes.length, (i) => i));
+  test('free height is shared in equal parts, up to 56, and the rest is around the map', () {
+    final lanes = lanesIn([
+      for (final n in smallNetwork())
+        if (n.name.startsWith('alice') || n.name == 'bob-phone') n,
+    ]);
+    final l = wide(lanes, 1440, 900);
+    // relay and offline: a shape of 80, 8 + 4 + 19 + 6 around it, 16 of padding
+    expect(l.lanes[1].rect.height, 80 + 37 + 16 + 56);
+    expect(l.size.height, lessThan(areaOf(1440, 900).height));
+  });
+
+  test('a lane is as long as what it holds', () {
+    final l = wide(lanesIn(smallNetwork()), 1440, 900);
+    double length(DeviceStatus s) => l.lanes.firstWhere((b) => b.lane.status == s).body.width;
+    expect(length(DeviceStatus.oneWay), 126 + 16);
+    expect(length(DeviceStatus.relay), 2 * 126 + 4 + 16);
+    expect(length(DeviceStatus.direct), 5 * 126 + 4 * 4 + 16);
+  });
+
+  test('a row is as tall as its longest name; four lines at most', () {
+    final lanes = lanesIn([node(name: 'a-pc'), node(name: 'b-pc'), node(name: 'long-${'name-' * 40}pc')]);
+    final l = layoutNarrow(lanes, 720, text, phone: false);
+    expect(l.cells.map((c) => c.rect.height).toSet(), {8 + 48 + 4 + 4 * 16 + 6});
+    expect([for (final c in l.cells) c.fullName], [true, true, false]);
+  });
+
+  test('text at 200 %: wider cells and heads, still inside the room', () {
+    final large = NameRoom(const TextScaler.linear(2)).room;
+    for (final nodes in [smallNetwork(), bigNetwork()]) {
+      for (final (w, h) in [(1080.0, 800.0), (1440.0, 900.0), (1920.0, 1080.0)]) {
+        final l = wide(lanesIn(nodes), w, h, room: large);
+        final room = Offset.zero & l.size;
+        for (final b in l.lanes) {
+          expect(room.inflate(.1).expandToInclude(b.rect), room.inflate(.1));
+          expect(b.head.width, greaterThan(136));
+        }
+      }
+      for (final phone in [true, false]) {
+        final l = layoutNarrow(lanesIn(nodes), phone ? 328 : 552, large, phone: phone);
+        for (final b in l.lanes) {
+          expect(b.rect.right, lessThanOrEqualTo(l.size.width + .1));
+        }
+      }
+    }
+  });
+
+  test('no device, one device', () {
+    final none = wide([], 1440, 900);
+    expect(none.lanes, isEmpty);
+    expect(none.size.height, greaterThan(hubSize));
+    final one = wide(lanesIn([node(name: 'alice-phone')]), 1440, 900);
+    expect(one.cells, hasLength(1));
+    // its line is straight from the hub
+    expect(one.lanes.single.start.dy, one.hub.center.dy);
+  });
+
+  test('the arrows: the nearest device that way', () {
+    final l = wide(lanesIn(smallNetwork()), 1440, 900);
+    String? go(String? from, double dx, double dy) => l.next(from, Offset(dx, dy))?.device.id;
+    expect(go(null, 1, 0), 'alice-pc');
+    expect(go('alice-pc', 1, 0), 'carol-workstation-rendering-studio');
+    expect(go('alice-pc', 0, 1), 'alice-phone');
+    expect(go('alice-phone', 0, 1), 'carol-pc');
+    expect(go('alice-pc', -1, 0), isNull);
+    expect(go('lab-pi', 0, 1), isNull);
+  });
+
+  test('what shows is the same after a poll that changes only numbers', () {
+    MapContent content(double ms) => MapContent(
+      hub: 'nas',
+      lanes: lanesIn([node(name: 'alice-pc', latencyMs: ms), node(name: 'bob-pc', latencyMs: ms)]),
+    );
+    expect(content(10), content(99));
+    expect(
+      content(10) ==
+          MapContent(
+            hub: 'nas',
+            lanes: lanesIn([node(name: 'alice-pc', relayed: true), node(name: 'bob-pc')]),
+          ),
+      isFalse,
+    );
+  });
+
+  test('half way: a device moves by its shape, a lane changes size', () {
+    final before = wide(lanesIn(smallNetwork()), 1440, 900);
+    final after = wide(lanesIn(smallNetwork(set: {'alice-phone': DeviceStatus.direct})), 1440, 900);
+    final half = after.lerpFrom(before, .5);
+    Offset at(MapLayout l) => l.cell('alice-phone')!.shapeCentre;
+    expect((at(half) - Offset.lerp(at(before), at(after), .5)!).distance, lessThan(.01));
+    expect(half.lanes.first.body, Rect.lerp(before.lanes.first.body, after.lanes.first.body, .5));
+    expect(after.lerpFrom(before, 1), same(after));
   });
 }
