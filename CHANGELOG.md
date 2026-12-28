@@ -1,3 +1,8 @@
+## [0.1.1] - 28-12-2026
+
+**Fixed**
+- The Network page no longer shows the address of the hub as a fault when it was received and applied.
+
 ## [0.1.0] - 22-11-2026
 
 **Added**

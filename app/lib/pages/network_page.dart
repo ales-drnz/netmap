@@ -275,39 +275,45 @@ class _Chain extends StatelessWidget {
     rows.add((
       l.netAddresses,
       list([for (final p in cfg?.pools ?? const <Pool>[]) '${p.start} – ${p.end}']),
-      local == null ? null : list(local.addresses),
+      local == null ? null : (local.addresses.isEmpty ? l.netNotReceived : local.addresses.join(', ')),
       local == null ? null : (local.addresses.isEmpty ? l.netNotApplied : (local.allowManaged == false ? l.netConsentOff : l.netYes)),
     ));
 
     final bad = context.links.oneWay.color;
-    Widget value(String a, String? b) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // RobotoMono has no arrow: the route's → comes from the text font
-        Text(
-          a,
-          style: context.type.bodySmall?.copyWith(fontFamily: fontMono, fontFamilyFallback: const ['RobotoFlex']),
-        ),
-        // what the hub received, only when it differs
-        if (b != null && b != a)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Symbols.cancel_rounded, size: 16, fill: 1, color: bad),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    b == l.netNotReceived ? b : l.netReceivedValue(b),
-                    style: context.type.bodySmall?.copyWith(color: bad, fontFamily: b == l.netNotReceived ? null : fontMono),
-                  ),
-                ),
-              ],
-            ),
+    Widget value(String label, String a, String? b) {
+      // the hub's own address never equals the pool it comes from: that is
+      // a fault only when none has arrived
+      final fault = label != l.netAddresses || b == l.netNotReceived;
+      final color = fault ? bad : c.onSurfaceVariant;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // RobotoMono has no arrow: the route's → comes from the text font
+          Text(
+            a,
+            style: context.type.bodySmall?.copyWith(fontFamily: fontMono, fontFamilyFallback: const ['RobotoFlex']),
           ),
-      ],
-    );
+          // what the hub received, only when it differs
+          if (b != null && b != a)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (fault) ...[Icon(Symbols.cancel_rounded, size: 16, fill: 1, color: bad), const SizedBox(width: 4)],
+                  Flexible(
+                    child: Text(
+                      b == l.netNotReceived ? b : l.netReceivedValue(b),
+                      style: context.type.bodySmall?.copyWith(color: color, fontFamily: b == l.netNotReceived ? null : fontMono),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
     // on a phone there is no column header: "yes" says where
     Widget status(String? v, {bool phone = false}) {
       if (v == null) return const SizedBox.shrink();
@@ -336,15 +342,15 @@ class _Chain extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (i, (_, a, b, st)) in rows.indexed)
+                for (final (i, (label, a, b, st)) in rows.indexed)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 4,
                       children: [
-                        if (labelAt(i) case final label?) Text(label, style: context.type.labelLarge),
-                        value(a, b),
+                        if (labelAt(i) case final head?) Text(head, style: context.type.labelLarge),
+                        value(label, a, b),
                         status(st, phone: true),
                       ],
                     ),
@@ -365,14 +371,14 @@ class _Chain extends StatelessWidget {
                       ),
                   ],
                 ),
-                for (final (i, (_, a, b, st)) in rows.indexed)
+                for (final (i, (label, a, b, st)) in rows.indexed)
                   TableRow(
                     children: [
                       Padding(
                         padding: pad.copyWith(left: 0),
                         child: Text(labelAt(i) ?? '', style: context.type.labelLarge),
                       ),
-                      Padding(padding: pad, child: value(a, b)),
+                      Padding(padding: pad, child: value(label, a, b)),
                       Padding(padding: pad, child: status(st)),
                     ],
                   ),

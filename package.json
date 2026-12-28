@@ -1,6 +1,6 @@
 {
   "name": "netmap",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A live map and dashboard for your ZeroTier network, for ZTNET.",
   "license": "BSD-3-Clause",
   "author": "Alessandro Di Ronza",

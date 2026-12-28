@@ -50,6 +50,20 @@ void main() {
     expect(find.textContaining('telefono di Alice'), findsOneWidget);
   });
 
+  testWidgets('network: the address of the hub is not a fault when it differs from the pool', (t) async {
+    await pumpApp(t, size: const Size(1440, 2300), location: '/network');
+    final received = find.textContaining('ricevuto: 10.');
+    expect(received, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(of: received, matching: find.byType(Row)).first,
+        matching: find.byType(Icon),
+      ),
+      findsNothing,
+    );
+    expect(t.widget<Text>(received).style?.color, Theme.of(t.element(received)).colorScheme.onSurfaceVariant);
+  });
+
   testWidgets('activity: requests waiting first, once, filter by kind', (t) async {
     await pumpApp(t, location: '/activity');
     expect(find.text('In attesa · 2'), findsOneWidget);
