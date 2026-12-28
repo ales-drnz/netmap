@@ -9,6 +9,7 @@
 
 **Changed**
 - A new look on every page, with a shape as well as a colour for each state.
+- A new icon.
 - A new map, with larger devices, a count on each lane and a layout that fits the window.
 - The map stays still when you open a device.
 - On a phone the map is part of a page that scrolls, and no longer zooms with two fingers.
