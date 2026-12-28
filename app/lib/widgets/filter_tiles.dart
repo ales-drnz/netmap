@@ -26,7 +26,8 @@ class FilterTiles<T> extends StatelessWidget {
         builder: (context, box) {
           final row = WindowSize.of(context) == WindowSize.medium;
           // with large text fewer stand side by side, so that no word is cut
-          final least = MediaQuery.textScalerOf(context).scale(1) * (row ? 78 : 92);
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final least = scale * (row && scale <= 1.3 ? 78 : 92);
           final room = (box.maxWidth / least).floor().clamp(1, items.length);
           final columns = row ? room : room.clamp(1, 3);
           final rows = (items.length / columns).ceil();

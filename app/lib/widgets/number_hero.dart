@@ -59,25 +59,35 @@ class NumberHero extends StatelessWidget {
         ],
       );
     } else {
-      final head = Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: 16,
-        children: [
-          Flexible(child: number),
-          Flexible(
-            child: Padding(padding: const EdgeInsets.only(bottom: 8), child: title(AppText.section)),
-          ),
-        ],
-      );
-      final list = SegmentedList(color: heroRowColor, children: rows);
-      content = size == WindowSize.medium
-          ? Row(
+      // with large text the label goes under the number, and the rows under both
+      final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+      final head = large
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [number, title(AppText.section)])
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 16,
               children: [
-                Flexible(flex: 2, child: head),
-                const SizedBox(width: 32),
-                Expanded(flex: 3, child: list),
+                Flexible(child: number),
+                Flexible(
+                  child: Padding(padding: const EdgeInsets.only(bottom: 8), child: title(AppText.section)),
+                ),
               ],
+            );
+      final list = SegmentedList(color: heroRowColor, children: rows);
+      content = size == WindowSize.medium && !large
+          // the rows take all that the number leaves
+          ? LayoutBuilder(
+              builder: (context, box) => Row(
+                spacing: 32,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * .4),
+                    child: head,
+                  ),
+                  Expanded(child: list),
+                ],
+              ),
             )
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: 16, children: [head, list]);
     }

@@ -84,7 +84,7 @@ class EventRow extends StatelessWidget {
                 ),
               ),
               if (value != null && !large) Text(value, style: phone ? AppText.eventValueSmall : AppText.eventValue),
-              if (timeLast)
+              if (timeLast && !large)
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: 84 * scale),
                   child: time,

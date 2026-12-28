@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/model.dart';
 import '../pages/activity_page.dart';
 import '../pages/devices_page.dart';
-import '../pages/network_page.dart';
 import '../pages/map_page.dart';
+import '../pages/network/page.dart';
 import 'shell.dart';
 
 /// Pages swap instantly: no transition, so the old page is never seen

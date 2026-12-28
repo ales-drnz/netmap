@@ -75,7 +75,11 @@ class _Strip extends CustomPainter {
       final x = i * (w + gap);
       // no data: a low tick on the baseline
       final r = step == -1 ? Rect.fromLTWH(x, size.height - 4, w, 4) : Rect.fromLTWH(x, 0, w, size.height);
-      canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(gap == 0 ? 0 : 2)), Paint()..color = steps[step + 1]);
+      final paint = Paint()
+        ..color = steps[step + 1]
+        // cells that touch: soft edges would show a line between two of them
+        ..isAntiAlias = gap > 0;
+      canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(gap == 0 ? 0 : 2)), paint);
     }
   }
 
