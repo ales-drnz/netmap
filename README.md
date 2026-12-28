@@ -26,12 +26,12 @@ A web page for the members of a private ZeroTier network managed with [ZTNET](ht
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_1.svg" width="28" align="absmiddle" alt=""></picture> A map of the network</h3>
 <p><picture><img src="imgs/figures/feature_1.svg" width="100%" alt="The map of a small network, with example devices: the hub on the left, joined to one lane for each state. Four devices are direct, two go through a relay and one of them is you, one gives no reply, four are offline and one has been inactive for over 7 days"></picture></p>
-<p>The hub and a lane for each state, with the devices of a person side by side. Your own device has a ring around it.</p>
+<p>A lane for each state, with the devices of a person side by side and a ring around yours.</p>
 </td>
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_2.svg" width="28" align="absmiddle" alt=""></picture> Direct, or through a relay</h3>
 <p><picture><img src="imgs/figures/feature_2.svg" width="100%" alt="Four paths from the hub, with example values: one over the local network at 3 ms, one over the internet at 64 ms, one through a relay, which has no latency to show, and one where the hub sends but has heard nothing for 2 minutes, so the device gives no reply"></picture></p>
-<p>You see which way each device is reached, and how fast. A device that has stopped answering has a lane of its own.</p>
+<p>You see which way each device is reached, how fast, and which one has stopped answering.</p>
 </td>
 </tr>
 <tr></tr>
@@ -39,12 +39,12 @@ A web page for the members of a private ZeroTier network managed with [ZTNET](ht
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_3.svg" width="28" align="absmiddle" alt=""></picture> Plain words first</h3>
 <p><picture><img src="imgs/figures/feature_3.svg" width="100%" alt="The page of a device, with example values: alice-pc, direct, Alice’s computer. Its typical speed is 46 ms, it was seen now and was available for 96.4% of the last 24 hours. The technical details follow: address, version, where it goes through and paths"></picture></p>
-<p>The state, the speed and when a device was last seen come first. Addresses, versions and paths are right under them.</p>
+<p>The state, the speed and the last contact come first, then addresses, versions and paths.</p>
 </td>
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_4.svg" width="28" align="absmiddle" alt=""></picture> 24 hours at a glance</h3>
 <p><picture><img src="imgs/figures/feature_4.svg" width="100%" alt="The last 24 hours of four example devices, as strips of 60 slots of 24 minutes: darker is more online, home-tv was off for four slots, new-laptop has no data before it joined. Below, the last 90 latency samples of alice-pc: a median of 46 ms, from 49 the week before"></picture></p>
-<p>Each device has its last day in a strip, and its latency beside that of the week before. Where there is no data, the strip stays empty.</p>
+<p>Each device has its last day in a strip, and its latency beside that of the week before.</p>
 </td>
 </tr>
 <tr></tr>
@@ -52,12 +52,12 @@ A web page for the members of a private ZeroTier network managed with [ZTNET](ht
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_5.svg" width="28" align="absmiddle" alt=""></picture> What changed</h3>
 <p><picture><img src="imgs/figures/feature_5.svg" width="100%" alt="Five example events, newest first. Three devices that dropped together are one event. Then a latency of 283 ms where the median is 36, a console that now goes through a relay, a laptop back online, and a new device that asks to join, to be authorised in ZTNET"></picture></p>
-<p>Drops, returns, path changes, latency spikes and requests to join. Three or more devices that drop together make one event, not three.</p>
+<p>Drops, returns, path changes, latency spikes and requests to join. Devices that drop together make one event.</p>
 </td>
 <td width="50%" valign="top">
 <h3><picture><img src="imgs/figures/icon_6.svg" width="28" align="absmiddle" alt=""></picture> Private where it matters</h3>
 <p><picture><img src="imgs/figures/feature_6.svg" width="100%" alt="What the server reads, and what the browser gets of it. Of the tokens and of the public address of the hub, nothing. Of the public address of a device, only that it is direct and over IPv4. Names, ZeroTier addresses, latency and versions pass as they are"></picture></p>
-<p>Every member can open the page, so tokens and public addresses stay on the server. The page is read-only: you authorise members in ZTNET.</p>
+<p>Every member can open the page, so tokens and public addresses stay on the server.</p>
 </td>
 </tr>
 </table>
