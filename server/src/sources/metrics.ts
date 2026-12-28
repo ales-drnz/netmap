@@ -13,21 +13,17 @@
 // cannot be reconstructed, because nobody recorded it.
 
 import type { Health, NodeTraffic } from '../../../shared/api.js';
-import { type DataCounters, dayKey, type HistoryState } from '../history/state.js';
+import { type DataCounters, dayKey, type HistoryState, lastDays, pruneDays } from '../history/state.js';
 
-export const TRAFFIC_DAYS = 30;
-
-export interface PromSample {
+interface PromSample {
   name: string;
   labels: Record<string, string>;
   value: number;
 }
 
-// Generic Prometheus parser. There used to be a regex tailored to
-// `zt_peer_packets` here, the only family we read: but /metrics exposes many
-// others, and each would have needed its own regex. A single function returning
-// (name, labels, value) makes them all available, and adding one becomes a line
-// instead of a parser.
+// Generic Prometheus parser: /metrics exposes many families, and with a single
+// function returning (name, labels, value) reading one more is a line instead of
+// a parser.
 //
 // The exact families and labels come from the ZeroTier sources
 // (`node/Metrics.cpp` for names, `node/Peer.cpp` for labels), not from
@@ -50,11 +46,11 @@ export function* parseProm(text: string): Generator<PromSample> {
   }
 }
 
-export interface PeerCounters {
+interface PeerCounters {
   rx: number;
   tx: number;
   err: number;
-  alive: number;
+  /** dead paths */
   dead: number;
 }
 
@@ -62,15 +58,14 @@ export interface PeerCounters {
 //
 //  · packets per node             zt_peer_packets{node_id,direction}
 //  · packet errors per node       zt_peer_packet_errors{node_id}
-//  · alive and dead paths         zt_peer_path_count{node_id,status}
+//  · dead paths per node          zt_peer_path_count{node_id,status}
 //  · network BYTES, per protocol  zt_data{protocol,direction}
 //  · errors by type               zt_packet_error{error_type,direction}
 //
-// About `zt_data`, a clarification the README used to get backwards: ZeroTier
-// doesn't count bytes PER NODE — that is still true, and the per-device ranking
-// rightly keeps talking about packets. But it certainly counts the node's total
-// bytes, split between UDP and TCP. And that split is valuable: traffic going
-// over TCP is traffic that has given up on the direct path.
+// `zt_data` is about the whole node hosting Netmap: ZeroTier doesn't count bytes
+// PER PEER, which is why the per-device ranking talks about packets. The split
+// between UDP and TCP is valuable: traffic going over TCP is traffic that has
+// given up on the direct path.
 //
 // We do NOT read `zt_peer_latency`, even though it exists as a histogram. It is
 // cumulative since the ZeroTier service started and resets on every restart,
@@ -78,18 +73,18 @@ export interface PeerCounters {
 // control. Two percentiles computed over different windows would give two
 // different numbers with the same name: better a single one whose origin we can
 // explain.
-export function readMetrics(text: string): {
+function readMetrics(text: string): {
   peers: Map<string, PeerCounters>;
   data: DataCounters;
   errors: Map<string, number>;
 } {
-  const peers = new Map<string, PeerCounters>(); // node_id -> { rx, tx, err, alive, dead }
+  const peers = new Map<string, PeerCounters>(); // by node_id
   const data: DataCounters = { udpRx: 0, udpTx: 0, tcpRx: 0, tcpTx: 0 };
   const errors = new Map<string, number>(); // error_type -> count (incoming)
   const peerOf = (id: string): PeerCounters => {
     let e = peers.get(id);
     if (!e) {
-      e = { rx: 0, tx: 0, err: 0, alive: 0, dead: 0 };
+      e = { rx: 0, tx: 0, err: 0, dead: 0 };
       peers.set(id, e);
     }
     return e;
@@ -105,7 +100,7 @@ export function readMetrics(text: string): {
         if (id) peerOf(id).err = value;
         break;
       case 'zt_peer_path_count':
-        if (id) peerOf(id)[labels.status === 'dead' ? 'dead' : 'alive'] = value;
+        if (id && labels.status === 'dead') peerOf(id).dead = value;
         break;
       case 'zt_data': {
         const k = `${labels.protocol === 'tcp' ? 'tcp' : 'udp'}${labels.direction === 'tx' ? 'Tx' : 'Rx'}` as const;
@@ -132,7 +127,7 @@ export const counterDelta = (cur: number, last: number | null | undefined): numb
 
 const DATA_KEYS = ['udpRx', 'udpTx', 'tcpRx', 'tcpTx'] as const;
 
-export interface MetricsOptions {
+interface MetricsOptions {
   ztServiceUrl: string;
   ztToken: string;
   log?: (...args: unknown[]) => void;
@@ -148,10 +143,9 @@ export class MetricsSource {
   // up over the next days", i.e. it would keep the user waiting forever for
   // something that will never come.
   seen = false;
-  // Instantaneous per-node measures (not counters): how many alive and dead
-  // paths it has left. They don't go into the history because they don't
-  // accumulate — it is a snapshot, and yesterday's snapshot is of no use to anyone.
-  peerPaths = new Map<string, { alive: number; dead: number }>(); // node_id -> { alive, dead }
+  // node_id -> how many of its paths are dead. A measure of now, not a counter:
+  // it doesn't go into the history, yesterday's value is of no use to anyone.
+  deadPaths = new Map<string, number>();
   private logged = false;
   private readonly log: (...args: unknown[]) => void;
   private readonly error: (...args: unknown[]) => void;
@@ -203,9 +197,9 @@ export class MetricsSource {
     this.seen = true;
 
     const day = dayKey(now);
-    this.peerPaths = new Map();
+    this.deadPaths = new Map();
     for (const [id, cur] of counters) {
-      this.peerPaths.set(id, { alive: cur.alive, dead: cur.dead });
+      this.deadPaths.set(id, cur.dead);
       const h = history.get(id);
       if (!h) continue; // peer that is not a member of the network (root, or removed node)
       const t = h.traf;
@@ -254,17 +248,9 @@ export class MetricsSource {
       netErrors.last = errors;
     }
 
-    // keep only the last 30 days
-    const keep = new Set<string>();
-    for (let i = 0; i < TRAFFIC_DAYS; i++) {
-      keep.add(dayKey(now - i * 864e5));
-    }
-    for (const h of history.values()) {
-      for (const d of Object.keys(h.traf.days)) if (!keep.has(d)) delete h.traf.days[d];
-    }
-    for (const bag of [netTraffic.days, netErrors.days]) {
-      for (const d of Object.keys(bag)) if (!keep.has(d)) delete bag[d];
-    }
+    for (const h of history.values()) pruneDays(h.traf.days, now);
+    pruneDays(netTraffic.days, now);
+    pruneDays(netErrors.days, now);
 
     if (!this.logged) {
       this.logged = true;
@@ -273,14 +259,14 @@ export class MetricsSource {
   }
 }
 
-// network bytes over the last N days, split by protocol
+// network bytes over the days kept, split by protocol
 export function netTrafficSummary(state: HistoryState, seen: boolean, now: number): Health['bytes'] {
   if (!seen) return null;
   let udp = 0;
   let tcp = 0;
   const days: { udp: number; tcp: number }[] = [];
-  for (let i = TRAFFIC_DAYS - 1; i >= 0; i--) {
-    const b = state.netTraffic.days[dayKey(now - i * 864e5)];
+  for (const day of lastDays(now).toReversed()) {
+    const b = state.netTraffic.days[day];
     const u = b ? b.udpRx + b.udpTx : 0;
     const t = b ? b.tcpRx + b.tcpTx : 0;
     udp += u;
@@ -294,9 +280,8 @@ export function netTrafficSummary(state: HistoryState, seen: boolean, now: numbe
 export function netErrorSummary(state: HistoryState, seen: boolean, now: number): Health['errors'] {
   if (!seen) return null;
   const out: Record<string, number> = {};
-  for (const i of [0, 1]) {
-    const d = dayKey(now - i * 864e5);
-    for (const [k, v] of Object.entries(state.netErrors.days[d] || {})) out[k] = (out[k] || 0) + v;
+  for (const day of lastDays(now).slice(0, 2)) {
+    for (const [k, v] of Object.entries(state.netErrors.days[day] || {})) out[k] = (out[k] || 0) + v;
   }
   return Object.entries(out)
     .filter(([, v]) => v > 0)
@@ -308,10 +293,11 @@ export function netErrorSummary(state: HistoryState, seen: boolean, now: number)
 export function trafficOf(state: HistoryState, id: string, now: number): NodeTraffic | null {
   const t = state.history.get(id)?.traf;
   if (!t) return null;
+  const kept = lastDays(now);
   const days: number[] = [];
   let total = 0;
-  for (let i = TRAFFIC_DAYS - 1; i >= 0; i--) {
-    const b = t.days[dayKey(now - i * 864e5)];
+  for (const day of kept.toReversed()) {
+    const b = t.days[day];
     const v = b ? b.rx + b.tx : 0;
     days.push(v);
     total += v;
@@ -319,8 +305,6 @@ export function trafficOf(state: HistoryState, id: string, now: number): NodeTra
   // packet errors over the last 24 hours: a node piling them up has a link that
   // is degrading, and this shows it before it drops
   let errors = 0;
-  for (const i of [0, 1]) {
-    errors += t.days[dayKey(now - i * 864e5)]?.err || 0;
-  }
+  for (const day of kept.slice(0, 2)) errors += t.days[day]?.err || 0;
   return { packets: total, days, errors };
 }

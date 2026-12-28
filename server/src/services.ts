@@ -1,7 +1,7 @@
 // Network services (Jellyfin, Plex, ...): the header's quick links, plus a
 // reachability check done by the server.
 //
-// Two sources: QUICK_LINKS (name and URL only, as before) and a SERVICES_FILE
+// Two sources: QUICK_LINKS (name and URL only) and a SERVICES_FILE
 // with the details. The file wins over entries with the same name.
 //
 // The check is a plain TCP connection to the host:port of the configured URL,
@@ -15,10 +15,11 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { QuickLink } from '../../shared/api.js';
 import { appDir } from './config.js';
+import { beatsOf, HOUR_MS, recordBeat } from './history/beats.js';
 import type { HistoryState, ServiceHistory } from './history/state.js';
 import { configuredIcon, discoverIcon, type Icon, IconCache, type IconFinder } from './icons.js';
 
-export const ServiceSchema = z.object({
+const ServiceSchema = z.object({
   name: z.string().min(1),
   url: z.string().min(1),
   description: z.string().optional(),
@@ -29,12 +30,10 @@ export const ServiceSchema = z.object({
   /** an icon set by hand: an http(s) URL, or an image file next to services.json */
   icon: z.string().optional(),
 });
-export const ServicesFileSchema = z.array(ServiceSchema);
-export type ServiceDef = z.infer<typeof ServiceSchema>;
+const ServicesFileSchema = z.array(ServiceSchema);
+type ServiceDef = z.infer<typeof ServiceSchema>;
 
-export const HOUR_MS = 3600e3;
-export const HOUR_BUCKETS = 24;
-export const PROBE_TIMEOUT_MS = 2000;
+const PROBE_TIMEOUT_MS = 2000;
 
 /** File path: SERVICES_FILE, otherwise `services.json` in the app folder. */
 export function servicesFilePath(env: NodeJS.ProcessEnv = process.env): string {
@@ -114,12 +113,9 @@ export function tcpProbe(host: string, port: number, timeoutMs = PROBE_TIMEOUT_M
 type Prober = (host: string, port: number) => Promise<number | null>;
 
 /** The icon of a service: the one set in services.json, or the one it declares itself. */
-export function iconFinder(servicesDir: string): IconFinder {
+function iconFinder(servicesDir: string): IconFinder {
   return (s) => (s.icon ? configuredIcon(s.icon, servicesDir) : discoverIcon(s.url));
 }
-
-/** default finder: icons set by hand are looked up next to the services file */
-export const defaultIconFinder = (): IconFinder => iconFinder(dirname(servicesFilePath()));
 
 export class ServiceMonitor {
   /** result of this process's last check: null = not checked yet */
@@ -130,7 +126,7 @@ export class ServiceMonitor {
     readonly services: readonly ServiceDef[],
     private readonly state: HistoryState,
     private readonly prober: Prober = tcpProbe,
-    findIcon: IconFinder = defaultIconFinder(),
+    findIcon: IconFinder = iconFinder(dirname(servicesFilePath())),
   ) {
     this.icons = new IconCache(findIcon);
   }
@@ -175,26 +171,7 @@ export class ServiceMonitor {
     // outage start: the FIRST failed attempt, not the latest
     if (up) h.downSince = null;
     else if (h.downSince == null) h.downSince = now;
-    const slot = Math.floor(now / HOUR_MS) * HOUR_MS;
-    const last = h.beats[h.beats.length - 1];
-    if (last && last.t === slot) {
-      last.tot++;
-      if (up) last.up++;
-    } else h.beats.push({ t: slot, up: up ? 1 : 0, tot: 1 });
-    const cutoff = now - HOUR_BUCKETS * HOUR_MS;
-    while (h.beats.length && (h.beats[0] as { t: number }).t < cutoff) h.beats.shift();
-  }
-
-  /** 24 hourly buckets, from the oldest to the current hour */
-  hoursOf(name: string, now: number): (number | null)[] {
-    const byT = new Map((this.state.services.get(name)?.beats || []).map((b) => [b.t, b]));
-    const cur = Math.floor(now / HOUR_MS) * HOUR_MS;
-    const out: (number | null)[] = [];
-    for (let i = HOUR_BUCKETS - 1; i >= 0; i--) {
-      const b = byT.get(cur - i * HOUR_MS);
-      out.push(b?.tot ? Math.round((b.up / b.tot) * 100) / 100 : null);
-    }
-    return out;
+    recordBeat(h.beats, HOUR_MS, up, now);
   }
 
   /** The links as sent to the browser. */
@@ -212,7 +189,7 @@ export class ServiceMonitor {
         up: last ? last.up : null,
         ms: last ? last.ms : null,
         downSince: last && !last.up ? (this.state.services.get(s.name)?.downSince ?? null) : null,
-        hours: this.hoursOf(s.name, now),
+        hours: beatsOf(this.state.services.get(s.name)?.beats ?? [], HOUR_MS, now),
         // same-origin; the hash changes when the image does
         icon: icon ? `/api/services/${i}/icon?v=${icon.hash}` : null,
       };

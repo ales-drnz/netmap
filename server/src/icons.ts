@@ -20,13 +20,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const ICON_MAX_BYTES = 256 * 1024;
-export const HTML_MAX_BYTES = 128 * 1024;
-export const ICON_TIMEOUT_MS = 3000;
-export const ICON_REFRESH_MS = 24 * 3600e3;
-export const ICON_RETRY_MS = 3600e3;
+const HTML_MAX_BYTES = 128 * 1024;
+const ICON_TIMEOUT_MS = 3000;
+const ICON_REFRESH_MS = 24 * 3600e3;
+const ICON_RETRY_MS = 3600e3;
 const MAX_REDIRECTS = 3;
 
-export type IconType = 'image/png' | 'image/x-icon' | 'image/jpeg' | 'image/gif' | 'image/webp';
+type IconType = 'image/png' | 'image/x-icon' | 'image/jpeg' | 'image/gif' | 'image/webp';
 
 export interface Icon {
   type: IconType;

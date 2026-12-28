@@ -6,7 +6,7 @@
 
 import { z } from 'zod';
 import type { Link, ZtLocalNetwork, ZtStatus } from '../../../shared/api.js';
-import { arr, isRec, rec } from './loose.js';
+import { arr, isRec, rec, routesOf } from './loose.js';
 
 // A private IP address means the path doesn't go out to the internet: the two
 // nodes talk within the same physical network (same home router, or VPN).
@@ -32,16 +32,15 @@ const PathSchema = z.looseObject({
   lastReceive: z.unknown().optional(),
   lastSend: z.unknown().optional(),
 });
-export const PeerSchema = z.looseObject({
+const PeerSchema = z.looseObject({
   address: z.unknown().optional(),
   role: z.unknown().optional(),
   latency: z.unknown().optional(),
   version: z.unknown().optional(),
   versionMajor: z.unknown().optional(),
-  tunneled: z.unknown().optional(),
   paths: z.unknown().optional(),
 });
-export type RawPeer = z.infer<typeof PeerSchema>;
+type RawPeer = z.infer<typeof PeerSchema>;
 type RawPath = z.infer<typeof PathSchema>;
 
 /** /peer list: anything that is not an array counts as empty, unreadable elements are dropped. */
@@ -57,8 +56,6 @@ export interface PeerInfo {
   latency: number | null;
   version: string | null;
   link: Exclude<Link, 'hub'>;
-  tunneled: boolean | null;
-  paths: number;
   pathsAlive: number;
   family: 4 | 6 | null;
   lastRecv: number | null;
@@ -85,28 +82,23 @@ export function peerInfo(p: RawPeer): PeerInfo {
   const version = Number.isFinite(vMaj) && vMaj >= 0 ? String(p.version || '') : null;
 
   const lat = Number(p.latency);
-  const alive = paths.filter((x) => x.active && !x.expired).length;
   return {
     // -1 = unknown, not "0 ms"
     latency: Number.isFinite(lat) && lat >= 0 ? lat : null,
     version: version && !version.startsWith('-1') ? version : null,
-    // No path = the peer is reached only through a relay. `tunneled` is the
-    // field ZeroTier dedicates to the same question: when present, it is the
-    // direct answer rather than an inferred one. We keep both because not every
-    // version exposes it, and the absence of paths is always valid.
+    // No path = the peer is reached only through a relay. True for every version,
+    // while `tunneled`, ZeroTier's own field for it, is not always there.
     link: !best ? 'relay' : isPrivateAddr(bestAddr) ? 'lan' : 'wan',
-    tunneled: typeof p.tunneled === 'boolean' ? p.tunneled : null,
     // how many paths it really has: just one means no fallback if it drops
-    paths: paths.length,
-    pathsAlive: alive,
+    pathsAlive: paths.filter((x) => x.active && !x.expired).length,
     // IPv4 or IPv6 — the FAMILY, not the address: it tells how the node got here
     // without revealing where from
     family: best ? (bestAddr.includes(']') || (bestAddr.match(/:/g) || []).length > 1 ? 6 : 4) : null,
     // when the last packet from this peer arrived
     lastRecv: best && Number(best.lastReceive) > 0 ? Number(best.lastReceive) : null,
     // ...and the last one we sent to it. Comparing the two is what matters: if we
-    // talk and it hasn't answered in a while, the path is half dead — quite
-    // different from a node that is simply quiet, which used to look the same.
+    // talk and it hasn't answered in a while, the path is half dead, which is not
+    // the same as a node that is simply quiet.
     lastSend: best && Number(best.lastSend) > 0 ? Number(best.lastSend) : null,
   };
 }
@@ -115,7 +107,7 @@ export function peerInfo(p: RawPeer): PeerInfo {
 // the controller's: here you see whether the configuration was accepted, which
 // revision it reached, and whether the virtual port has problems. When the two
 // views diverge, that is where the fault is.
-export const NET_STATUS_LABEL: Record<string, string> = {
+const NET_STATUS_LABEL: Record<string, string> = {
   OK: 'active',
   ACCESS_DENIED: 'access denied',
   NOT_FOUND: 'network not found',
@@ -125,9 +117,9 @@ export const NET_STATUS_LABEL: Record<string, string> = {
   AUTHENTICATION_REQUIRED: 'authentication required',
 };
 
-// `tcpFallbackActive` was the most-missed piece of data: when UDP is blocked,
-// ZeroTier falls back to TCP through a relay and the whole network slows down.
-// Without it, the map would show many relayed nodes with no way to say why.
+// `tcpFallbackActive`: when UDP is blocked, ZeroTier falls back to TCP through a
+// relay and the whole network slows down. Without it, the map would show many
+// relayed nodes with no way to say why.
 //
 // `surfaceAddresses` does NOT leave this function: they are the public addresses
 // the node is seen with from outside, i.e. the home's public IP. The same rule
@@ -149,11 +141,6 @@ export function statusInfo(json: unknown): ZtStatus {
     port: Number(cfg.primaryPort) || null,
   };
 }
-
-const routesOf = (v: unknown) =>
-  arr(v)
-    .filter((r): r is Record<string, unknown> => isRec(r) && !!r.target)
-    .map((r) => ({ target: String(r.target), via: r.via ? String(r.via) : null }));
 
 export function localNetworkInfo(json: unknown, networkId: string): ZtLocalNetwork | null {
   const found = arr(json).find(
@@ -205,7 +192,7 @@ export function localNetworkInfo(json: unknown, networkId: string): ZtLocalNetwo
  * just "unavailable": a token the process cannot read, a service that refuses
  * the connection and a token it rejects are three different fixes.
  */
-export type ZtReason =
+type ZtReason =
   | 'ok'
   | 'token-unreadable'
   | 'token-missing'
@@ -245,7 +232,7 @@ export function classifyZtError(err: unknown): ZtReason {
   return 'error';
 }
 
-export interface ZtServiceOptions {
+interface ZtServiceOptions {
   ztServiceUrl: string;
   ztToken: string;
   /** why there is no token (from config.ts); only read when `ztToken` is '' */
@@ -256,8 +243,8 @@ export interface ZtServiceOptions {
 }
 
 // --- local ZeroTier service status ------------------------------------------
-// Two endpoints we used not to read at all, which answer questions no per-node
-// data can settle: "is it the network that's unwell, or that device?".
+// /status and /network answer the question no per-node data can settle: "is it
+// the network that's unwell, or that device?".
 export class ZtService {
   /** address -> { latency, version, link, lastRecv, ... } */
   peers = new Map<string, PeerInfo>();

@@ -16,14 +16,15 @@
   "scripts": {
     "dev": "tsx mock/dev.ts",
     "dev:web": "cd app && flutter run -d web-server",
+    "gen:l10n": "cd app && flutter gen-l10n",
     "build:web": "node scripts/build-web.mjs",
     "build:server": "node scripts/build-server.mjs",
     "build": "npm run build:web && npm run build:server",
     "check:server": "tsc -p server",
-    "check": "npm run check:server && cd app && flutter analyze",
+    "check": "npm run check:server && npm run gen:l10n && cd app && flutter analyze",
     "lint": "biome check server scripts mock shared biome.json vitest.config.ts",
     "test": "vitest run",
-    "test:app": "cd app && flutter test",
+    "test:app": "npm run gen:l10n && cd app && flutter test",
     "start": "node dist/server.mjs"
   },
   "devDependencies": {

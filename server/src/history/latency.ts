@@ -1,12 +1,10 @@
 import type { LatencyTrend } from '../../../shared/api.js';
-import { dayKey, type HistoryState } from './state.js';
+import { type HistoryState, lastDays } from './state.js';
 
 // Daily latency summary, as a HISTOGRAM.
 //
-// Why it was needed. Traffic is kept for 30 days, uptime for 24 hours, but
-// latency only for 90 samples — half an hour. So the most natural question of
-// all, "has this node got worse than last week?", could not be answered: we had
-// had the data and thrown it away.
+// Why it is needed. The raw latency samples cover half an hour, and the most
+// natural question of all is "has this node got worse than last week?".
 //
 // Why buckets instead of keeping the samples. Computing the median and the 95th
 // percentile at the end of the day would need every value of the day (thousands
@@ -16,7 +14,6 @@ import { dayKey, type HistoryState } from './state.js';
 // with its histograms: a little precision is lost, in exchange for being able to
 // keep it forever.
 export const LAT_EDGES: readonly number[] = [5, 10, 20, 35, 50, 75, 100, 150, 250, 400, 700, Infinity];
-export const LAT_DAYS = 30;
 
 export function latBucket(ms: number): number {
   for (let i = 0; i < LAT_EDGES.length; i++) if (ms <= (LAT_EDGES[i] as number)) return i;
@@ -49,14 +46,14 @@ export function latQuantile(counts: readonly number[], q: number): number | null
 // so > 1 means it got worse. It is the only claim the data supports: not "it is
 // slow", but "it is slower than it used to be".
 export function latencyTrend(state: HistoryState, id: string, now: number): LatencyTrend | null {
-  const days = state.history.get(id)?.latDays;
-  if (!days) return null;
-  const at = (i: number): number[] | null => days[dayKey(now - i * 864e5)] || null;
+  const latDays = state.history.get(id)?.latDays;
+  if (!latDays) return null;
+  const days = lastDays(now);
   const sum = (from: number, to: number) => {
     const acc: number[] = new Array(LAT_EDGES.length).fill(0);
     let n = 0;
     for (let i = from; i < to; i++) {
-      const b = at(i);
+      const b = latDays[days[i] as string];
       if (!b) continue;
       for (let k = 0; k < acc.length; k++) acc[k] = (acc[k] as number) + (b[k] || 0);
       n += b.reduce((a, v) => a + v, 0);

@@ -1,6 +1,6 @@
-import { LAT_DAYS, LAT_EDGES, latBucket } from './latency.js';
-import { dayKey, type HistoryState, histOf, SPARK_SAMPLES } from './state.js';
-import { BEAT_MS } from './uptime.js';
+import { BEAT_MS, recordBeat } from './beats.js';
+import { LAT_EDGES, latBucket } from './latency.js';
+import { dayKey, type HistoryState, histOf, pruneDays, SPARK_SAMPLES } from './state.js';
 
 /** what a node's history needs at every poll */
 export interface SampleNode {
@@ -29,20 +29,9 @@ export function recordSample(state: HistoryState, node: SampleNode, now: number)
     b[k] = (b[k] as number) + 1;
   }
 
-  // current bucket aligned to a multiple of BEAT_MS: this way every node's ticks
-  // cover the same time windows and are comparable
-  const slot = Math.floor(now / BEAT_MS) * BEAT_MS;
-  const last = h.beats[h.beats.length - 1];
-  if (last && last.t === slot) {
-    last.tot++;
-    if (node.online) last.up++;
-  } else h.beats.push({ t: slot, up: node.online ? 1 : 0, tot: 1 });
-  const cutoff = now - 24 * 3600e3;
-  while (h.beats.length && (h.beats[0] as { t: number }).t < cutoff) h.beats.shift();
+  recordBeat(h.beats, BEAT_MS, node.online, now);
 
-  // the daily histogram is pruned here, not together with traffic: that lives
-  // inside `refreshMetrics`, which doesn't run when metrics are disabled
-  const keep = new Set<string>();
-  for (let i = 0; i < LAT_DAYS; i++) keep.add(dayKey(now - i * 864e5));
-  for (const d of Object.keys(h.latDays)) if (!keep.has(d)) delete h.latDays[d];
+  // the daily histogram is pruned here, not together with traffic: that happens
+  // while reading the metrics, which doesn't run when they are disabled
+  pruneDays(h.latDays, now);
 }

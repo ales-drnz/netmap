@@ -23,7 +23,7 @@ export interface PrivilegeDeps {
   log: (msg: string) => void;
 }
 
-export const nodePrivilegeDeps: PrivilegeDeps = {
+const nodePrivilegeDeps: PrivilegeDeps = {
   getuid: () => process.getuid?.(),
   setuid: (id) => process.setuid?.(id),
   setgid: (id) => process.setgid?.(id),
@@ -41,7 +41,7 @@ export const nodePrivilegeDeps: PrivilegeDeps = {
   log: (msg) => console.log(msg),
 };
 
-export interface DropResult {
+interface DropResult {
   dropped: boolean;
   uid?: number;
   gid?: number;

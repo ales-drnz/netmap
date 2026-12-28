@@ -1,6 +1,6 @@
-// Contract between server and UI: the exact shape of what /api/nodes and
-// /api/whoami return. The client imports only these TYPES (no code), so the
-// browser bundle drags in nothing from the server.
+// Contract between server and UI: the exact shape of what /api/nodes,
+// /api/stream and /api/whoami return. The server is typed with it; the app
+// mirrors it by hand in app/lib/data/api.dart.
 //
 // Every field the server may not know is `| null`: "I don't know" and "no"
 // are different things, and the page must be able to tell them apart.

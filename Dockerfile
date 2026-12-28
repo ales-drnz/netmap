@@ -9,8 +9,8 @@ ARG BUILDPLATFORM
 # needs it.
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS build
 
-# the Flutter release the app is built and tested with (same as CI)
-ARG FLUTTER_VERSION=3.47.5
+# the Flutter release the app is built and tested with: CI reads it from here
+ARG FLUTTER_VERSION=3.50.4
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git curl ca-certificates unzip xz-utils \
  && rm -rf /var/lib/apt/lists/*
@@ -27,9 +27,14 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY app/pubspec.yaml app/pubspec.lock app/
 RUN cd app && flutter pub get
-COPY . .
-# web app (version from package.json) + single-file server → dist/
-RUN npm run build
+# web app (version from package.json), built again only when the app changes
+COPY scripts scripts
+COPY app app
+RUN npm run build:web
+# single-file server + compressed web app → dist/
+COPY shared shared
+COPY server server
+RUN npm run build:server
 
 # --- runtime: only dist/ (server.mjs + web/), no node_modules, no Flutter ---
 FROM node:22-alpine

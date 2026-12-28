@@ -7,7 +7,7 @@ export const median = (xs: readonly number[]): number | null => {
   return s.length ? (s[s.length >> 1] as number) : null;
 };
 
-export function pushEvent(state: HistoryState, ev: NetEvent): void {
+function pushEvent(state: HistoryState, ev: NetEvent): void {
   state.events.unshift(ev);
   if (state.events.length > EVENT_MAX) state.events.length = EVENT_MAX;
 }

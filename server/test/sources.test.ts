@@ -50,8 +50,6 @@ describe('peerInfo: privacy and shape', () => {
       latency: 23,
       version: '1.14.2',
       link: 'wan',
-      tunneled: false,
-      paths: 3,
       pathsAlive: 2,
       family: 6,
       lastRecv: 10,
@@ -68,7 +66,6 @@ describe('peerInfo: privacy and shape', () => {
       version: null,
       link: 'relay',
       family: null,
-      tunneled: null,
     });
   });
 

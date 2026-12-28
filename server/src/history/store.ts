@@ -1,14 +1,16 @@
 // --- history persistence ---------------------------------------------------
 // A JSON file, read back at startup. The path must be on a writable volume: in
-// the Portainer deployment the app folder is mounted READ-ONLY, so writing next
-// to server.js would fail. If the path is not writable, persistence turns itself
-// off and the app keeps working (as before, everything in RAM): better to lose
-// the history than to not start at all.
+// some deployments the app folder is mounted READ-ONLY, so writing next to the
+// server would fail. If the path is not writable, persistence turns itself off
+// and the app keeps working with everything in RAM: better to lose the history
+// than to not start at all.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { NetEvent } from '../../../shared/api.js';
+import { isRec, type Rec } from '../sources/loose.js';
 import {
+  DAY_MS,
   EVENT_MAX,
   emptyTraf,
   type HistoryState,
@@ -18,15 +20,12 @@ import {
 } from './state.js';
 
 /**
- * File format version. Files written by the old server.js lack the field: they
- * count as version 0, which has exactly the same shape.
+ * File format version. Files written before 0.1.0 lack the field: they count
+ * as version 0, which has the same shape without the service checks.
  */
 export const SCHEMA_VERSION = 1;
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null;
-
-export interface HistoryFile {
+interface HistoryFile {
   schemaVersion: number;
   savedAt: number;
   history: Record<string, NodeHistory>;
@@ -38,7 +37,7 @@ export interface HistoryFile {
   services: Record<string, ServiceHistory>;
 }
 
-export interface Logger {
+interface Logger {
   log: (...args: unknown[]) => void;
   error: (...args: unknown[]) => void;
 }
@@ -78,14 +77,14 @@ export class HistoryStore {
     }
   }
 
-  /** Applies an already-read file to the state. Tolerates files without `schemaVersion` (old server.js). */
+  /** Applies an already-read file to the state. Tolerates files without `schemaVersion` (see SCHEMA_VERSION). */
   apply(raw: Rec, now: number = Date.now()): void {
     const { state } = this;
     const version = typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 0;
     if (version > SCHEMA_VERSION) {
       this.logger.log(`history written by a newer version (schema ${version}): trying to read the known fields`);
     }
-    const cutoff = now - 24 * 3600e3;
+    const cutoff = now - DAY_MS;
     for (const [id, h] of Object.entries(isRec(raw.history) ? raw.history : {})) {
       if (!isRec(h)) continue;
       const traf = isRec(h.traf) ? h.traf : null;
@@ -105,6 +104,7 @@ export class HistoryStore {
         // `lastRx/lastTx` are reset: ZeroTier has restarted from scratch meanwhile,
         // and comparing with the old value would produce a made-up delta.
         traf: { ...emptyTraf(), days: (traf?.days as NodeHistory['traf']['days']) || {} },
+        ...(typeof h.absentMs === 'number' && h.absentMs >= 0 ? { absentMs: h.absentMs } : {}),
       });
     }
     // same logic for the network counters: keep the days, reset the references
@@ -117,7 +117,7 @@ export class HistoryStore {
     // them back at the top of the timeline as if they had just arrived
     for (const id of Array.isArray(raw.pendingSeen) ? raw.pendingSeen : []) state.pendingSeen.add(id as string);
     if (Array.isArray(raw.events)) state.events.push(...(raw.events.slice(0, EVENT_MAX) as NetEvent[]));
-    // service checks (missing from old server.js files): same rules as the
+    // service checks (missing from version 0): same rules as the
     // node ticks, buckets older than 24h have expired
     for (const [name, sv] of Object.entries(isRec(raw.services) ? raw.services : {})) {
       if (!isRec(sv)) continue;

@@ -7,7 +7,7 @@
 // Wasm (skwasm) where the browser supports it, JavaScript (CanvasKit) as the
 // automatic fallback: both are in the build, the loader picks one.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,4 +33,22 @@ const r = spawnSync(flutter, args, {
   stdio: 'inherit',
   shell: process.platform === 'win32',
 });
-process.exit(r.status ?? 1);
+if (r.status !== 0) process.exit(r.status ?? 1);
+
+// Flutter cuts an icon font down to the icons in use, but since 3.50 it ships
+// whole the ones of a package that has no icon in use, and the page downloads
+// every font of the manifest at startup: 19 MB for two styles of Material
+// Symbols the app never draws. A font cut down weighs a few KB, so one still
+// this large is unused: out of the manifest and of the build.
+const assets = path.join(root, 'app/build/web/assets');
+const manifest = path.join(assets, 'FontManifest.json');
+const isUnused = ({ family, fonts }) =>
+  family.startsWith('packages/material_symbols_icons/') &&
+  fonts.every((f) => statSync(path.join(assets, f.asset)).size > 1e6);
+const families = JSON.parse(readFileSync(manifest, 'utf8'));
+const unused = families.filter(isUnused);
+for (const { family, fonts } of unused) {
+  for (const f of fonts) rmSync(path.join(assets, f.asset));
+  console.log(`${family}: no icon in use, removed`);
+}
+writeFileSync(manifest, JSON.stringify(families.filter((f) => !unused.includes(f))));

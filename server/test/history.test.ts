@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BEAT_MS, beatsOf, uptimeOf } from '../src/history/beats.js';
 import { detectEvents, detectPending } from '../src/history/events.js';
 import { LAT_EDGES, latBucket, latencyTrend, latQuantile } from '../src/history/latency.js';
 import { recordSample, type SampleNode } from '../src/history/samples.js';
-import { createState, dayKey } from '../src/history/state.js';
+import { createState, dayKey, lastDays, pruneDays } from '../src/history/state.js';
 import { HistoryStore, SCHEMA_VERSION } from '../src/history/store.js';
-import { beatsOf, uptimeOf } from '../src/history/uptime.js';
 
 const quiet = { log: () => {}, error: () => {} };
 
@@ -157,18 +157,37 @@ describe('uptime / beats', () => {
     const now = Date.UTC(2026, 0, 1, 10);
     recordSample(s, node('a'), now);
     recordSample(s, node('a', false), now + 1000);
-    expect(uptimeOf(s, 'a')).toBe(0.5);
-    const beats = beatsOf(s, 'a', now + 1000);
+    const kept = s.history.get('a')?.beats ?? [];
+    expect(uptimeOf(kept)).toBe(0.5);
+    const beats = beatsOf(kept, BEAT_MS, now + 1000);
     expect(beats).toHaveLength(60);
     expect(beats.at(-1)).toBe(0.5);
     expect(beats.slice(0, -1).every((b) => b === null)).toBe(true);
   });
 });
 
+describe('days kept', () => {
+  it('thirty keys, today first, right again after midnight', () => {
+    const now = Date.UTC(2026, 2, 1, 23, 59, 59);
+    const days = lastDays(now);
+    expect(days).toHaveLength(30);
+    expect(days.slice(0, 2)).toEqual(['2026-03-01', '2026-02-28']);
+    expect(lastDays(now - 3600e3)).toBe(days); // same day: not made again
+    expect(lastDays(now + 1000)[0]).toBe('2026-03-02');
+  });
+
+  it('pruneDays forgets only the older ones', () => {
+    const now = Date.UTC(2026, 5, 30);
+    const bag: Record<string, number> = { '2026-05-31': 1, '2026-06-01': 2, '2026-06-30': 3 };
+    pruneDays(bag, now);
+    expect(bag).toEqual({ '2026-06-01': 2, '2026-06-30': 3 });
+  });
+});
+
 describe('HistoryStore', () => {
   const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'netmap-store-'));
 
-  it('reads a file from the old server.js (no schemaVersion)', () => {
+  it('reads a file from before 0.1.0 (no schemaVersion)', () => {
     const dir = tmp();
     const file = path.join(dir, 'history.json');
     const now = Date.now();

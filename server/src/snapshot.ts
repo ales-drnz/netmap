@@ -9,14 +9,16 @@
 
 import type { NetNode, Pending, Snapshot } from '../../shared/api.js';
 import type { Config } from './config.js';
+import { BEAT_MS, beatsOf, uptimeOf } from './history/beats.js';
 import { detectEvents, detectPending } from './history/events.js';
 import { latencyTrend } from './history/latency.js';
+import { forgetRemoved } from './history/removed.js';
 import { recordSample } from './history/samples.js';
 import type { HistoryState } from './history/state.js';
-import { beatsOf, uptimeOf } from './history/uptime.js';
 import type { ServiceMonitor } from './services.js';
 import { type MetricsSource, netErrorSummary, netTrafficSummary, trafficOf } from './sources/metrics.js';
 import {
+  isCompleteList,
   isDeleted,
   isOnline,
   type Member,
@@ -35,7 +37,7 @@ type LiveNode = Omit<NetNode, 'spark' | 'uptime' | 'beats' | 'traffic' | 'latenc
 
 type Listener = (s: Snapshot) => void;
 
-export interface SnapshotDeps {
+interface SnapshotDeps {
   config: Config;
   state: HistoryState;
   zt: ZtService;
@@ -47,7 +49,7 @@ export interface SnapshotDeps {
 }
 
 /** An authorized ZTNET member, matched with its peer, as a public node. */
-export function liveNode(cfg: Config, m: Member, p: PeerInfo | null, ctx: LiveContext): LiveNode {
+function liveNode(cfg: Config, m: Member, p: PeerInfo | null, ctx: LiveContext): LiveNode {
   const { now, peersKnown, hubVersion } = ctx;
   const id = memberAddress(m);
   const name = m.name || id;
@@ -71,7 +73,7 @@ export function liveNode(cfg: Config, m: Member, p: PeerInfo | null, ctx: LiveCo
     relayed,
     // 'lan' = same physical network, 'wan' = direct over the internet, 'relay'
     link: hub ? 'hub' : online ? (relayed ? 'relay' : (p?.link ?? null)) : null,
-    // ZeroTier client version; now also for relayed nodes
+    // ZeroTier client version, also for relayed nodes
     version: hub ? hubVersion : versionOf(m, p),
     // age of the last packet received from this node, in seconds
     idleSec,
@@ -100,7 +102,7 @@ export function liveNode(cfg: Config, m: Member, p: PeerInfo | null, ctx: LiveCo
   };
 }
 
-export interface LiveContext {
+interface LiveContext {
   now: number;
   /** the ZeroTier service answered with at least one peer */
   peersKnown: boolean;
@@ -110,6 +112,11 @@ export interface LiveContext {
 export class SnapshotService {
   private cache: Snapshot;
   private readonly listeners = new Set<Listener>();
+  private polling: Promise<void> | null = null;
+  private timer: NodeJS.Timeout | undefined;
+  private stopped = false;
+  /** when ZTNET last gave a complete answer, null if the last poll did not */
+  private lastComplete: number | null = null;
   private readonly now: () => number;
   private readonly error: (...args: unknown[]) => void;
 
@@ -141,10 +148,6 @@ export class SnapshotService {
     };
   }
 
-  get subscriberCount(): number {
-    return this.listeners.size;
-  }
-
   private publish(): void {
     for (const fn of this.listeners) {
       try {
@@ -155,7 +158,42 @@ export class SnapshotService {
     }
   }
 
-  async refresh(): Promise<void> {
+  /** Polls now, then every `pollSeconds`, until `stop`. */
+  start(): void {
+    this.stopped = false;
+    void this.refresh();
+    this.timer = setInterval(() => void this.refresh(), this.deps.config.pollSeconds * 1000);
+  }
+
+  /** No more polls; an answer still on its way is dropped. */
+  stop(): void {
+    this.stopped = true;
+    clearInterval(this.timer);
+  }
+
+  /**
+   * One poll at a time: ZTNET may take longer to answer (10 s) than the interval
+   * between polls (from 5 s), and two at once would count every sample twice.
+   * Asked again meanwhile, it returns the poll under way.
+   */
+  refresh(): Promise<void> {
+    this.polling ??= this.poll().finally(() => {
+      this.polling = null;
+    });
+    return this.polling;
+  }
+
+  /** For `forgetRemoved`: the time covered by this answer and the one before it, null if this one is not complete. */
+  private watched(complete: boolean, now: number): number | null {
+    const before = this.lastComplete;
+    this.lastComplete = complete ? now : null;
+    if (!complete) return null;
+    // a longer gap is the computer asleep or its clock corrected: nobody was watching
+    const longest = 3 * this.deps.config.pollSeconds * 1000;
+    return before === null ? 0 : Math.min(Math.max(0, now - before), longest);
+  }
+
+  private async poll(): Promise<void> {
     const { config, state, zt, metrics, services } = this.deps;
     try {
       const [network, members] = await Promise.all([
@@ -166,6 +204,7 @@ export class SnapshotService {
         zt.refreshLocalNetwork(),
         services.probeAll(this.now()),
       ]);
+      if (this.stopped) return;
       const now = this.now();
       const list = parseMembers(members).filter((m) => !isDeleted(m));
       const pending: Pending[] = list.filter((m) => m.authorized === false).map((m) => pendingInfo(m, now));
@@ -177,10 +216,13 @@ export class SnapshotService {
       // history is updated for ALL authorized nodes, even those SHOW_OFFLINE
       // hides: if they become visible again, their past is already there
       for (const n of all) recordSample(state, n, now);
+      const present = new Set(list.map(memberAddress));
+      forgetRemoved(state, present, this.watched(network !== null && isCompleteList(members), now));
       detectEvents(state, all, now, config.spikeMs);
       detectPending(state, pending, now);
       // after recordSample: traffic attaches to nodes that already exist in `history`
       await metrics.refresh(now);
+      if (this.stopped) return;
 
       this.cache = {
         updatedAt: new Date(now).toISOString(),
@@ -207,21 +249,22 @@ export class SnapshotService {
         nodes: all
           .filter((n) => config.showOffline || n.online || n.hub)
           .sort((a, b) => (a.online === b.online ? a.name.localeCompare(b.name) : a.online ? -1 : 1))
-          .map(
-            (n): NetNode => ({
+          .map((n): NetNode => {
+            const h = state.history.get(n.id);
+            return {
               ...n,
-              spark: (state.history.get(n.id)?.lat || []).slice(),
-              uptime: uptimeOf(state, n.id),
-              beats: beatsOf(state, n.id, now),
+              spark: (h?.lat ?? []).slice(),
+              uptime: uptimeOf(h?.beats ?? []),
+              beats: beatsOf(h?.beats ?? [], BEAT_MS, now),
               traffic: trafficOf(state, n.id, now),
               // how its latency is today compared to last week
               latency30: latencyTrend(state, n.id, now),
               // Dead paths: read HERE and not with the node's other fields
-              // because it comes from /metrics, which runs further down — up
-              // there we would have served the previous poll's snapshot.
-              pathsDead: metrics.peerPaths.get(n.id)?.dead ?? null,
-            }),
-          ),
+              // because they come from /metrics, read after those: up there it
+              // would be the previous poll's value.
+              pathsDead: metrics.deadPaths.get(n.id) ?? null,
+            };
+          }),
         // the criterion is "have I ever read a counter", not "the server answered":
         // disabled metrics may give a 404 or a 200 with an empty body, and in both
         // cases the page must say they are disabled, not "wait until tomorrow"
@@ -230,6 +273,8 @@ export class SnapshotService {
         error: null,
       };
     } catch (err) {
+      if (this.stopped) return;
+      this.lastComplete = null;
       this.cache = { ...this.cache, error: String((err as Error).message || err) };
       this.error('refresh failed:', (err as Error).message || err);
     }

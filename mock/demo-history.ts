@@ -7,6 +7,9 @@
 // Deterministic: the same members always give the same history.
 
 import { writeFileSync } from 'node:fs';
+import { BEAT_MS, HOUR_MS } from '../server/src/history/beats.js';
+import { LAT_EDGES, latBucket } from '../server/src/history/latency.js';
+import { DAY_MS, dayKey } from '../server/src/history/state.js';
 import { SCHEMA_VERSION } from '../server/src/history/store.js';
 import type { NetEvent } from '../shared/api.js';
 
@@ -19,11 +22,6 @@ interface FakeMember {
   lastSeen?: string | null;
 }
 
-const DAY = 864e5;
-const BEAT_MS = (24 * 3600e3) / 60;
-const HOUR = 3600e3;
-const LAT_EDGES = [5, 10, 20, 35, 50, 75, 100, 150, 250, 400, 700, Number.POSITIVE_INFINITY];
-
 /** small deterministic PRNG (mulberry32) */
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -35,9 +33,6 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
-const bucketOf = (ms: number) => LAT_EDGES.findIndex((e) => ms <= e);
 
 export function writeDemoHistory(file: string, members: FakeMember[], services: string[], now = Date.now()): void {
   const r = rng(42);
@@ -69,7 +64,7 @@ export function writeDemoHistory(file: string, members: FakeMember[], services: 
     const latDays: Record<string, number[]> = {};
     const days: Record<string, { rx: number; tx: number; err?: number }> = {};
     for (let d = 0; d < 30; d++) {
-      const t = now - d * DAY;
+      const t = now - d * DAY_MS;
       const k = dayKey(t);
       if (online && !relayed) {
         // a little worse in the most recent days for one device, so the
@@ -78,7 +73,7 @@ export function writeDemoHistory(file: string, members: FakeMember[], services: 
         const counts = new Array(LAT_EDGES.length).fill(0) as number[];
         for (let s = 0; s < 120; s++) {
           const v = Math.max(1, base * drift + (r() - 0.5) * base * 0.6 + (r() < 0.03 ? 120 : 0));
-          const b = bucketOf(v);
+          const b = latBucket(v);
           counts[b] = (counts[b] ?? 0) + 1;
         }
         latDays[k] = counts;
@@ -101,7 +96,7 @@ export function writeDemoHistory(file: string, members: FakeMember[], services: 
 
   const netDays: Record<string, { udpRx: number; udpTx: number; tcpRx: number; tcpTx: number }> = {};
   for (let d = 0; d < 30; d++) {
-    const t = now - d * DAY;
+    const t = now - d * DAY_MS;
     const weekend = [0, 6].includes(new Date(t).getDay());
     const total = (1.6 + r() * 2.4 + (weekend ? 1.8 : 0)) * 1e9;
     // two days when UDP was blocked somewhere and traffic fell back to TCP
@@ -137,11 +132,11 @@ export function writeDemoHistory(file: string, members: FakeMember[], services: 
   ].filter((e): e is NetEvent => e != null);
 
   const svc: Record<string, unknown> = {};
-  const curHour = Math.floor(now / HOUR) * HOUR;
+  const curHour = Math.floor(now / HOUR_MS) * HOUR_MS;
   services.forEach((name, i) => {
     svc[name] = {
       beats: Array.from({ length: 24 }, (_, k) => {
-        const t = curHour - (23 - k) * HOUR;
+        const t = curHour - (23 - k) * HOUR_MS;
         const up = i === 1 && (k === 6 || k === 7) ? 140 : 180;
         return { t, up, tot: 180 };
       }),

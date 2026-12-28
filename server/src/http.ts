@@ -1,12 +1,12 @@
-// HTTP: the two public APIs, the SSE stream and the web UI (a static SPA).
+// HTTP: the two public APIs, the SSE stream, the service icons and the web UI
+// (a static SPA, see static.ts).
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { Snapshot, WhoAmI } from '../../shared/api.js';
+import { StaticFiles } from './static.js';
 
-export interface HttpDeps {
+interface HttpDeps {
   snapshot: () => Snapshot;
   subscribe: (fn: (s: Snapshot) => void) => () => void;
   /** the built web UI (app/build/web) */
@@ -25,88 +25,6 @@ interface NodeBindings {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  // Flutter web: the Wasm build must be application/wasm to compile while it
-  // downloads; fonts, shaders and asset manifests are plain bytes
-  '.wasm': 'application/wasm',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.bin': 'application/octet-stream',
-  '.frag': 'application/octet-stream',
-  '.symbols': 'text/plain; charset=utf-8',
-};
-
-/**
- * Cross-origin isolation, so the Wasm renderer can use threads. Harmless here:
- * the page loads nothing from other origins.
- */
-const ISOLATION_HEADERS = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
-};
-
-const isFile = (p: string): boolean => {
-  try {
-    return fs.statSync(p).isFile();
-  } catch {
-    return false;
-  }
-};
-const isDir = (p: string): boolean => {
-  try {
-    return fs.statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Web UI: `rest` is the request path without the leading `/`, still encoded.
- * Returns the file to serve, 'fallback' for the SPA, or null when the request
- * tries to leave the folder (or does not decode).
- */
-export function resolveStatic(webDir: string, rest: string): string | 'fallback' | null {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(rest.split('?')[0] as string);
-  } catch {
-    return null;
-  }
-  if (decoded.includes('\0') || decoded.includes('\\')) return null;
-  const segs = decoded.split('/').filter((s) => s !== '' && s !== '.');
-  if (segs.some((s) => s === '..')) return null;
-  if (!segs.length) return 'fallback';
-  const root = path.resolve(webDir);
-  const full = path.resolve(root, ...segs);
-  if (!full.startsWith(root + path.sep)) return null;
-  if (!isFile(full)) return 'fallback';
-  // a symlink must not lead outside the folder
-  try {
-    const real = fs.realpathSync(full);
-    const realRoot = fs.realpathSync(root);
-    if (!real.startsWith(realRoot + path.sep)) return null;
-  } catch {
-    return null;
-  }
-  return full;
-}
-
 /** raw request path, before any URL-parser normalization */
 function rawPathOf(env: NodeBindings | undefined, url: string): string {
   const raw = env?.incoming?.url;
@@ -118,8 +36,17 @@ function rawPathOf(env: NodeBindings | undefined, url: string): string {
 export function createApp(deps: HttpDeps): Hono<{ Bindings: NodeBindings }> {
   const app = new Hono<{ Bindings: NodeBindings }>();
   const heartbeatMs = deps.heartbeatMs ?? 25_000;
+  const files = new StaticFiles(deps.webDir);
 
-  app.all('/api/nodes', (c) => c.body(JSON.stringify(deps.snapshot()), 200, JSON_HEADERS));
+  // written once per snapshot, for every request and every open stream: a poll
+  // makes a new object and never changes the one it published
+  let written: { snapshot: Snapshot; json: string } | null = null;
+  const jsonOf = (snapshot: Snapshot): string => {
+    if (written?.snapshot !== snapshot) written = { snapshot, json: JSON.stringify(snapshot) };
+    return written.json;
+  };
+
+  app.all('/api/nodes', (c) => c.body(jsonOf(deps.snapshot()), 200, JSON_HEADERS));
 
   app.all('/api/whoami', (c) => {
     // traffic arrives over the ZeroTier interface, so the connection's source IP
@@ -145,7 +72,7 @@ export function createApp(deps: HttpDeps): Hono<{ Bindings: NodeBindings }> {
         });
       });
       const send = (s: Snapshot) => {
-        stream.writeSSE({ event: 'snapshot', data: JSON.stringify(s) }).catch(() => {});
+        stream.writeSSE({ event: 'snapshot', data: jsonOf(s) }).catch(() => {});
       };
       send(deps.snapshot());
       if (stream.aborted || stream.closed) return;
@@ -175,24 +102,18 @@ export function createApp(deps: HttpDeps): Hono<{ Bindings: NodeBindings }> {
   // unknown API paths are a real 404, never the SPA page
   app.all('/api/*', (c) => c.body('Not found', 404, { 'Content-Type': 'text/plain; charset=utf-8' }));
 
-  app.get('*', (c) => {
-    const root = deps.webDir;
-    if (!isDir(root)) {
+  app.get('*', async (c) => {
+    if (!files.installed) {
       return c.text('Web UI not installed (missing folder: build the Flutter app first: npm run build:web).', 404);
     }
-    const rest = rawPathOf(c.env, c.req.url).replace(/^\/+/, '');
-    const resolved = resolveStatic(root, rest);
-    if (resolved === null) return c.text('Not found', 404);
-    const index = path.join(root, 'index.html');
-    const file = resolved === 'fallback' ? index : resolved;
-    if (!isFile(file)) return c.text('Not found', 404);
-    // Flutter's file names are not content-hashed: the browser keeps them but
-    // revalidates every time, so a new release is picked up on the next load
-    return c.body(fs.readFileSync(file), 200, {
-      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-      ...ISOLATION_HEADERS,
+    const res = await files.serve({
+      path: rawPathOf(c.env, c.req.url).replace(/^\/+/, ''),
+      method: c.req.raw.method,
+      acceptEncoding: c.req.header('accept-encoding'),
+      ifNoneMatch: c.req.header('if-none-match'),
     });
+    if (!res) return c.text('Not found', 404);
+    return new Response(res.body, res);
   });
 
   return app;

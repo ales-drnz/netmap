@@ -3,10 +3,10 @@
 
 import { z } from 'zod';
 import type { NetConfig, Pending } from '../../../shared/api.js';
-import { arr, isRec, rec } from './loose.js';
+import { arr, isRec, type Rec, rec, routesOf } from './loose.js';
 import type { PeerInfo } from './ztservice.js';
 
-export interface ZtnetOptions {
+interface ZtnetOptions {
   ztnetUrl: string;
   apiToken: string;
 }
@@ -25,7 +25,7 @@ export async function ztFetch(opts: ZtnetOptions, apiPath: string): Promise<unkn
 // object, and the few fields that end up verbatim on the page (name, last seen)
 // have a type — if they don't match it they count as missing, without breaking
 // the poll.
-export const MemberSchema = z.looseObject({
+const MemberSchema = z.looseObject({
   id: z.unknown().optional(),
   address: z.unknown().optional(),
   nodeId: z.unknown().optional(),
@@ -55,6 +55,13 @@ export function parseMembers(json: unknown): Member[] {
   });
 }
 
+/**
+ * Whether the answer can be trusted to say who is NOT a member: a list with at
+ * least one element, all of them readable. Anything else may be an error.
+ */
+export const isCompleteList = (json: unknown): boolean =>
+  Array.isArray(json) && json.length > 0 && parseMembers(json).filter(memberAddress).length === json.length;
+
 // The ZeroTier member id is the 10-character hex address; ZTNET versions expose
 // it under different field names, so we look for it wherever it is.
 export function memberAddress(m: Member): string {
@@ -81,11 +88,8 @@ export function networkInfo(network: unknown): NetConfig | null {
   const n = rec(network);
   const c = rec(n.config || network);
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : null);
-  const routes = arr(c.routes)
-    .filter((r): r is Record<string, unknown> => isRec(r) && !!r.target)
-    .map((r) => ({ target: String(r.target), via: r.via ? String(r.via) : null }));
   const pools = arr(c.ipAssignmentPools)
-    .filter((p): p is Record<string, unknown> => isRec(p) && !!p.ipRangeStart)
+    .filter((p): p is Rec => isRec(p) && !!p.ipRangeStart)
     .map((p) => ({ start: String(p.ipRangeStart), end: String(p.ipRangeEnd || p.ipRangeStart) }));
   const cdns = rec(c.dns);
   const dnsServers = Array.isArray(cdns.servers) ? cdns.servers.map(String).filter(Boolean) : [];
@@ -103,11 +107,11 @@ export function networkInfo(network: unknown): NetConfig | null {
   if (v6m['6plane']) v6.push('6plane');
   if (v6m.zt) v6.push('managed');
   return {
-    routes,
+    routes: routesOf(c.routes),
     pools,
     dns,
-    // private network = authorization is required to join. It is the most
-    // important security fact of the configuration, and we weren't showing it.
+    // private network = authorization is required to join: the most important
+    // security fact of the configuration
     private: typeof c.private === 'boolean' ? c.private : null,
     v6: v6.length ? v6 : null,
     mtu: num(c.mtu),
@@ -147,9 +151,8 @@ export function versionOf(member: Member, peer: PeerInfo | null): string | null 
 export const isDeleted = (m: Member): boolean => m.deleted === true || m.permanentlyDeleted === true;
 
 // Who is knocking at the door. An unauthorized device is already in the response
-// we read at every poll — we used to throw it away with a `filter`, and nobody
-// knew someone had asked to join. It is not a device of the network and must not
-// be listed among the devices: it is a security fact, and it must be shown.
+// we read at every poll. It is not a device of the network and must not be listed
+// among the devices: it is a security fact, and it must be shown.
 export function pendingInfo(m: Member, now: number): Pending {
   const id = memberAddress(m);
   const created = Number(m.creationTime) || null;

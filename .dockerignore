@@ -1,9 +1,16 @@
-node_modules
-dist
-.git
-.claude
+# only what the Dockerfile copies, without tests and local builds
+*
+!package.json
+!package-lock.json
+!scripts
+!shared
+!server/src
+!app
 app/build
 app/.dart_tool
-app/.flutter-plugins
 app/.flutter-plugins-dependencies
-*.log
+app/test
+# made again by the build, from the .arb files
+app/lib/l10n/app_localizations*.dart
+**/*.log
+**/*.md

@@ -1,5 +1,4 @@
-// Configuration: every environment variable is read in one place, with the
-// same names and defaults as the original server.js.
+// Configuration: the environment variables of the settings, read in one place.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -40,7 +39,7 @@ export class ConfigError extends Error {}
  * one means it IS mounted but the process lacks the rights (ZeroTier writes it
  * root:root 0600).
  */
-export type ZtTokenError = 'token-unreadable' | 'token-missing' | 'token-error';
+type ZtTokenError = 'token-unreadable' | 'token-missing' | 'token-error';
 
 export const AUTHTOKEN_FILE = '/var/lib/zerotier-one/authtoken.secret';
 
@@ -55,7 +54,7 @@ export function appDir(): string {
   return inBundle() ? here : resolve(here, '../..');
 }
 
-export interface LoadOptions {
+interface LoadOptions {
   /** reads the token file; replaceable so tests can simulate EACCES/ENOENT */
   readAuthtoken?: (file: string) => string;
   /** uid of this process, only for the log message */
@@ -71,8 +70,8 @@ export function classifyTokenError(err: unknown): ZtTokenError {
   return 'token-error';
 }
 
-// One message per cause, each saying what to do: the old single "not found"
-// sent people with a correctly mounted volume to go and mount it again.
+// One message per cause, each saying what to do: a single "not found" would
+// send people with a correctly mounted volume to go and mount it again.
 function tokenErrorMessage(kind: ZtTokenError, file: string, uid: number | undefined, err: unknown): string {
   const off = 'latency, relay/direct links and the local ZeroTier status are disabled';
   const who = uid === undefined ? 'this process' : `uid ${uid}`;

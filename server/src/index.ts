@@ -38,6 +38,7 @@ function main(): void {
   // save on shutdown too: `docker compose restart` sends SIGTERM
   for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     process.on(sig, () => {
+      snapshots.stop();
       store.save();
       process.exit(0);
     });
@@ -51,9 +52,8 @@ function main(): void {
     serviceIcon: (i) => services.iconAt(i),
   });
 
-  store.load(); // before the first refresh: the initial poll must find the past
-  void snapshots.refresh();
-  setInterval(() => void snapshots.refresh(), config.pollSeconds * 1000);
+  store.load(); // before the first poll, which must find the past
+  snapshots.start();
   setInterval(() => store.save(), config.saveSeconds * 1000);
   serve({ fetch: app.fetch, port: config.port, hostname: config.bindHost }, () =>
     console.log(

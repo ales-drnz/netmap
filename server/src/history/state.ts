@@ -16,13 +16,13 @@ import type { NetEvent } from '../../../shared/api.js';
 export const SPARK_SAMPLES = 90;
 export const EVENT_MAX = 40;
 
-export interface TrafDay {
+interface TrafDay {
   rx: number;
   tx: number;
   err?: number;
 }
 
-export interface Traf {
+interface Traf {
   lastRx: number | null;
   lastTx: number | null;
   lastErr: number | null;
@@ -35,7 +35,6 @@ export interface Beat {
   tot: number;
 }
 
-// id -> { name, lat: number[], beats: {t,up,tot}[], traf: { lastRx, lastTx, days: {'YYYY-MM-DD': {rx,tx}} } }
 export interface NodeHistory {
   lat: (number | null)[];
   /** 'YYYY-MM-DD' -> counts per bucket (see LAT_EDGES) */
@@ -43,6 +42,8 @@ export interface NodeHistory {
   beats: Beat[];
   traf: Traf;
   name: string;
+  /** how long it has been missing from ZTNET (see removed.ts); absent while it is a member */
+  absentMs?: number;
 }
 
 export interface DataCounters {
@@ -56,12 +57,12 @@ export type NodeState = 'on' | 'relay' | 'off';
 
 // Network bytes and errors by type: cumulative counters like the peers' ones,
 // so the same care with deltas and the same per-day accumulation.
-export interface NetTraffic {
+interface NetTraffic {
   last: DataCounters | null;
   /** 'YYYY-MM-DD' -> { udpRx, udpTx, tcpRx, tcpTx } */
   days: Record<string, DataCounters>;
 }
-export interface NetErrors {
+interface NetErrors {
   last: Map<string, number> | null;
   /** 'YYYY-MM-DD' -> { type: count } */
   days: Record<string, Record<string, number>>;
@@ -75,9 +76,7 @@ export interface HistoryState {
   prevStates: Map<string, NodeState>;
   /** nodes currently spiking: avoids logging it again at every poll */
   spiking: Set<string>;
-  // Who asked to join. Already reported ids are remembered (and saved in the
-  // history), otherwise on every server restart the same request would jump
-  // back to the top of the timeline as if it had just arrived.
+  /** access requests already reported (see `detectPending`) */
   pendingSeen: Set<string>;
   netTraffic: NetTraffic;
   netErrors: NetErrors;
@@ -117,5 +116,26 @@ export function histOf(state: HistoryState, id: string, name: string): NodeHisto
   return h;
 }
 
+export const DAY_MS = 864e5;
+/** how many days of traffic and latency are kept, and the history of a removed device */
+export const HISTORY_DAYS = 30;
+
 /** 'YYYY-MM-DD' (UTC) of the day containing `t` */
 export const dayKey = (t: number): string => new Date(t).toISOString().slice(0, 10);
+
+let days: { today: number; keys: readonly string[] } | null = null;
+
+/** Keys of the days kept, today first. Every node needs them at every poll: made again only when the day changes. */
+export function lastDays(now: number): readonly string[] {
+  const today = Math.floor(now / DAY_MS);
+  if (days?.today !== today) {
+    days = { today, keys: Array.from({ length: HISTORY_DAYS }, (_, i) => dayKey((today - i) * DAY_MS)) };
+  }
+  return days.keys;
+}
+
+/** Forgets the days that are no longer kept. */
+export function pruneDays(bag: Record<string, unknown>, now: number): void {
+  const keep = lastDays(now);
+  for (const d of Object.keys(bag)) if (!keep.includes(d)) delete bag[d];
+}
