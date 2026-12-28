@@ -52,21 +52,21 @@ Future<void> pumpApp(
   ThemeMode theme = ThemeMode.light,
   LiveState? live,
   String location = '/',
+  Widget Function(Widget app)? frame,
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(
-    ProviderScope(
-      overrides: [
-        liveProvider.overrideWith(() => FakeLive(live ?? LiveState(snap: fixtureSnapshot, me: fixtureMe, receivedAt: fixtureNow - 3000))),
-        clockProvider.overrideWith(FixedClock.new),
-        themeModeProvider.overrideWith(() => FixedTheme(theme)),
-        localeProvider.overrideWith(() => FixedLocale(locale)),
-      ],
-      child: NetmapApp(router: buildRouter(initialLocation: location)),
-    ),
+  final app = ProviderScope(
+    overrides: [
+      liveProvider.overrideWith(() => FakeLive(live ?? LiveState(snap: fixtureSnapshot, me: fixtureMe, receivedAt: fixtureNow - 3000))),
+      clockProvider.overrideWith(FixedClock.new),
+      themeModeProvider.overrideWith(() => FixedTheme(theme)),
+      localeProvider.overrideWith(() => FixedLocale(locale)),
+    ],
+    child: NetmapApp(router: buildRouter(initialLocation: location)),
   );
+  await t.pumpWidget(frame == null ? app : frame(app));
   await t.pump(const Duration(milliseconds: 600));
 }
 

@@ -12,9 +12,11 @@ import 'package:netmap/data/live.dart';
 import '../harness.dart';
 
 const desktop = Size(1440, 900);
+const _picture = ValueKey('picture');
 
 void main() {
-  /// [name]: the file in imgs/, at the root of the repository
+  /// [name]: the file in imgs/, at the root of the repository. [corner]: its
+  /// round corners, transparent outside.
   void picture(
     String name, {
     Size size = desktop,
@@ -22,10 +24,22 @@ void main() {
     String location = '/',
     LiveState? live,
     String? open,
+    double corner = 27,
   }) => testWidgets(name, (t) async {
-    await pumpApp(t, size: size, locale: const Locale('en'), theme: theme, location: location, live: live);
+    await pumpApp(
+      t,
+      size: size,
+      locale: const Locale('en'),
+      theme: theme,
+      location: location,
+      live: live,
+      frame: (app) => RepaintBoundary(
+        key: _picture,
+        child: ClipRRect(borderRadius: BorderRadius.circular(corner), child: app),
+      ),
+    );
     if (open != null) await openOnMap(t, open);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../../imgs/$name.png'));
+    await expectLater(find.byKey(_picture), matchesGoldenFile('../../../imgs/$name.png'));
   });
 
   picture('overview');
@@ -34,7 +48,7 @@ void main() {
   picture('network', location: '/network');
   // the whole Network page
   picture('stats', size: const Size(1440, 2300), location: '/network');
-  picture('phone', size: const Size(390, 844));
+  picture('phone', size: const Size(390, 844), corner: 32);
   picture('dark', theme: ThemeMode.dark);
   picture(
     'big',
