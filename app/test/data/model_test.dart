@@ -21,7 +21,6 @@ void main() {
   test('a device shows latency only when online and direct', () {
     final d = toDevice(node(spark: [10, 30, 20], latencyMs: 99), now);
     expect(d.median, 20);
-    expect(d.ms, 99);
     expect(toDevice(node(relayed: true), now).median, isNull);
     expect(toDevice(node(online: false), now).median, isNull);
   });

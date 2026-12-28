@@ -208,8 +208,8 @@ final networkProvider = Provider<NetworkView?>((ref) {
 });
 
 /// Worked out again when the data changes, and when it becomes too old.
-final verdictProvider = Provider<Verdict>((ref) {
+final problemProvider = Provider<Problem?>((ref) {
   final live = ref.watch(liveProvider);
   final now = ref.now((t) => isStale(receivedAt: live.receivedAt, pollSeconds: live.snap?.pollSeconds, now: t));
-  return verdict(snap: live.snap, receivedAt: live.receivedAt, now: now, offline: live.offline);
+  return problemOf(snap: live.snap, receivedAt: live.receivedAt, now: now, offline: live.offline);
 });

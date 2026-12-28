@@ -1,7 +1,7 @@
-// The screenshots in the README (imgs/*.png), drawn by the app itself with
-// the mock's data, in English. They are goldens too: if the app changes, this
-// test fails until `flutter test --update-goldens test/readme` refreshes them,
-// so the README never shows an old interface.
+// The screenshots of the README and the guide (imgs/*.png), drawn by the app
+// itself with the mock's data, in English. They are goldens too: if the app
+// changes, this test fails until `npm run readme:images` makes them again, with
+// the .webp files the pages show, so the README never shows an old interface.
 @Tags(['golden'])
 library;
 
@@ -12,54 +12,32 @@ import 'package:netmap/data/live.dart';
 import '../harness.dart';
 
 const desktop = Size(1440, 900);
-const en = Locale('en');
-
-/// imgs/ at the root of the repository
-String img(String name) => '../../../imgs/$name.png';
 
 void main() {
-  testWidgets('overview: the map, you, the hub and every device in a box', (t) async {
-    await pumpApp(t, size: desktop, locale: en);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('overview')));
+  /// [name]: the file in imgs/, at the root of the repository
+  void picture(
+    String name, {
+    Size size = desktop,
+    ThemeMode theme = ThemeMode.light,
+    String location = '/',
+    LiveState? live,
+    String? open,
+  }) => testWidgets(name, (t) async {
+    await pumpApp(t, size: size, locale: const Locale('en'), theme: theme, location: location, live: live);
+    if (open != null) await openOnMap(t, open);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../../imgs/$name.png'));
   });
 
-  testWidgets('map: a device in plain words', (t) async {
-    final sem = t.ensureSemantics();
-    await pumpApp(t, size: desktop, locale: en);
-    t.semantics.tap(find.semantics.byLabel(RegExp(r'^carol-pc,')));
-    // a tap on the map opens the device beside it
-    await t.pump();
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('map')));
-    sem.dispose();
-  });
-
-  testWidgets('devices: every device and its technical details', (t) async {
-    await pumpApp(t, size: desktop, locale: en, location: '/devices/0000000002');
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('devices')));
-  });
-
-  testWidgets('stats: the network over time', (t) async {
-    await pumpApp(t, size: const Size(1440, 2300), locale: en, location: '/network');
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('stats')));
-  });
-
-  testWidgets('dark theme', (t) async {
-    await pumpApp(t, size: desktop, locale: en, theme: ThemeMode.dark);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('dark')));
-  });
-
-  testWidgets('on a phone', (t) async {
-    await pumpApp(t, size: const Size(390, 844), locale: en);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('phone')));
-  });
-
-  testWidgets('a big network, from afar', (t) async {
-    await pumpApp(
-      t,
-      size: desktop,
-      locale: en,
-      live: LiveState(snap: bigSnapshot(extra: 80), me: fixtureMe, receivedAt: fixtureNow - 3000),
-    );
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile(img('big')));
-  });
+  picture('overview');
+  picture('map', open: 'carol-pc');
+  picture('devices', location: '/devices/0000000002');
+  picture('network', location: '/network');
+  // the whole Network page
+  picture('stats', size: const Size(1440, 2300), location: '/network');
+  picture('phone', size: const Size(390, 844));
+  picture('dark', theme: ThemeMode.dark);
+  picture(
+    'big',
+    live: LiveState(snap: bigSnapshot(extra: 80), me: fixtureMe, receivedAt: fixtureNow - 3000),
+  );
 }

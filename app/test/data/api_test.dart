@@ -28,7 +28,7 @@ void main() {
     expect(s.health?.bytes?.days, isNotEmpty);
     expect(s.net?.dns?.domain, 'home.zt');
     expect(s.links.map((l) => l.name), ['Jellyfin', 'Nextcloud']);
-    expect(s.links.first.hours, hasLength(24));
+    expect(s.links.first.up, isTrue);
   });
 
   test('is lenient: missing, null and mistyped fields never throw', () {

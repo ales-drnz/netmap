@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:netmap/map/map_parts.dart';
 
 import 'harness.dart';
+import 'page_checks.dart';
 
 void main() {
   testWidgets('Tab reaches the toolbar, Enter follows it', (t) async {
@@ -32,7 +33,7 @@ void main() {
     t.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     for (final location in ['/', '/devices', '/activity', '/network']) {
-      await pumpApp(t, location: location);
+      await openApp(t, location, locale: const Locale('it'));
       expect(t.takeException(), isNull, reason: location);
     }
   });

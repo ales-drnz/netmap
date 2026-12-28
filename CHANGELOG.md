@@ -1,7 +1,27 @@
-## [0.1.1] - 28-12-2026
+## [0.2.0] - 28-12-2026
+
+**Added**
+- Inactive devices have a filter of their own, and every filter shows its count.
+- A number on Activity counts the requests to join.
+- Every page says when its data is old, and how old it is.
+- Hovering over a device without a name on the map shows its name.
+- On a phone, a button shows all the devices of the map as small shapes.
+
+**Changed**
+- A new look on every page, with a shape as well as a colour for each state.
+- A new map, with larger devices, a count on each lane and a layout that fits the window.
+- The map stays still when you open a device.
+- On a phone the map is part of a page that scrolls, and no longer zooms with two fingers.
+- A quieter colour for the devices that go through a relay.
+- Theme and language are one tap away in the menu.
+- Short movements show what changes, and stay off when your system asks for reduced motion.
+- The first visit downloads about half as much, or a third over HTTPS, and the next ones almost nothing.
+- The history of a device removed from ZTNET is forgotten after 30 days.
 
 **Fixed**
 - The Network page no longer shows the address of the hub as a fault when it was received and applied.
+- A network without a DNS is no longer shown as a fault.
+- Latency and availability no longer count the same moment twice when ZTNET is slow to answer.
 
 ## [0.1.0] - 22-11-2026
 

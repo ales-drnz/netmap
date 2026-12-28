@@ -68,7 +68,6 @@ class Device {
     required this.type,
     required this.state,
     required this.active,
-    this.ms,
     this.median,
   });
 
@@ -82,9 +81,6 @@ class Device {
 
   /// online, or seen within the last 7 days; the others are Inactive
   final bool active;
-
-  /// last latency sample, only when online and direct
-  final double? ms;
 
   /// median of the recent samples, only when online and direct: the number to show
   final double? median;
@@ -107,7 +103,6 @@ Device toDevice(NetNode n, int now) {
     type: typeOf(n.name) ?? (n.hub ? DeviceType.server : DeviceType.pc),
     state: linkStateOf(n),
     active: isActive(n, now),
-    ms: direct ? n.latencyMs : null,
     median: direct ? (deviceMedian(n) ?? n.latencyMs) : null,
   );
 }

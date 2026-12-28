@@ -1,12 +1,12 @@
 # Guide
 
-Netmap has four pages: **Map**, **Devices**, **Activity** and **Network**. The menu beside them has the theme, the language and the version. This guide starts from the pages, then goes through the settings, what Netmap reads and what it keeps.
+Netmap has four pages: **Map**, **Devices**, **Activity** and **Network**. The menu beside them has the theme, the language and the version. A number on **Activity** counts the requests to join. This guide starts from the pages, then goes through the settings, what Netmap reads and what it keeps.
 
 ## <picture><img src="../imgs/figures/title_hub.svg" width="28" align="absmiddle" alt=""></picture> The map
 
-<picture><img src="../imgs/figures/big.webp" width="100%" alt="The map of a network with over two hundred devices, seen from afar: every device is in the lane of its state"></picture>
+<picture><img src="../imgs/figures/big.webp" width="100%" alt="The map of a network with over two hundred devices: each one is a small shape without a name, in the lane of its state"></picture>
 
-The hub is at the centre, and each state has a lane. A lane shows only when it has a device in it. From top to bottom:
+A line goes from the hub to a lane for each state. A lane starts with the count of its devices, and shows only when it has one. From top to bottom:
 
 | Lane | Meaning |
 | :--- | :--- |
@@ -17,25 +17,29 @@ The hub is at the centre, and each state has a lane. A lane shows only when it h
 | **Offline** | ZTNET says so. When ZTNET gives no status, not seen within the [online window](#settings) |
 | **Inactive** | Offline for more than 7 days, or never seen |
 
-The devices of a person sit together. Two or more share a band with their owner's name above it, and yours come first. Netmap knows which device is yours from the ZeroTier address you open the page with.
+The devices of a person sit together. Two or more share a band with their owner's name above it, and yours come first. Netmap knows which device is yours from the ZeroTier address you open the page with, and draws a ring around it.
 
-The panel on the left says how you are connected, copies your address and has the [services](#services). The legend under the map counts the devices, and counts the inactive ones as offline.
+The map fits the window. When there is no room for every name, the names of the inactive devices go first, and those of the devices through a relay or with no reply go last. Point at a device without a name to read it.
 
-Every state has a word, so none depends on its colour alone. The page can be used with the keyboard and with a screen reader, its contrast is tested against WCAG AA in both themes, and nothing moves once it has loaded. On the map:
+On the left the page says how you are connected, copies your address and has the [services](#services). The details of a device you open take their place. In a narrow window, such as a phone, everything is on one page, a device opens on a page of its own, and a button beside the hub shows all the devices as small shapes.
+
+Every state has its shape, its icon and its word, so none depends on its colour alone. The page can be used with the keyboard and with a screen reader, and its contrast is tested against WCAG AA in both themes. It moves only when something changes, and not at all if your system asks for less motion.
+
+In a wide window you can drag the map and zoom it with the wheel or with the buttons. Tab reaches the map, and then:
 
 | Key | Action |
 | :--- | :--- |
 | Arrows | Go to the next device |
 | Enter or Space | Open its details |
 | + and − | Zoom |
-| 0 | Fit the whole map |
+| 0 | Show the whole map |
 | Esc | Close the details |
 
 ---
 
 ## <picture><img src="../imgs/figures/title_devices.svg" width="28" align="absmiddle" alt=""></picture> Devices
 
-The page has every device, grouped by person, with a search by name, person or address and a filter for each state that a device is in. The details open in the same panel as on the map:
+The page has every device, grouped by person, with a search by name, person or address and a filter with its count for each state that a device is in. The details are the same as on the map:
 
 - **First**, in plain words: the state, the typical speed, when it was last seen and the availability of the last 24 hours.
 - **Technical details**: ZeroTier address, node ID, version, where it goes through, paths, last packet, how long it has been in the network, and the note and labels it has in ZTNET.
@@ -49,9 +53,9 @@ Netmap never calls a version outdated. It shows the newest one on the network be
 
 ## <picture><img src="../imgs/figures/title_lan.svg" width="28" align="absmiddle" alt=""></picture> Network
 
-<picture><img src="../imgs/figures/stats.webp" width="100%" alt="The whole Network page: the numbers of the network, configured, received and applied, the hub, versions, latency by device, availability, traffic and the devices through a relay"></picture>
+<picture><img src="../imgs/figures/stats.webp" width="100%" alt="The whole Network page: the numbers of the network, configured, received and applied, the hub, the types of device, the versions, latency by device, availability, traffic and the devices through a relay"></picture>
 
-The page is about the network as a whole: how many devices are online, the typical latency and how it compares with the week before, the availability and the drops of the last 24 hours. Then come the health of the hub, the types of device, the versions, the latency of each device, their availability and the traffic.
+The page is about the network as a whole: how many devices are online, the typical latency and how it compares with the week before, the availability and the drops of the last 24 hours. Then come the health of the hub, the types of device, the versions, the latency of each device, their availability, the traffic and the devices through a relay.
 
 **Configured, received, applied** follows the DNS, the routes and the addresses from ZTNET to the hub, and shows where they stop:
 
@@ -154,7 +158,7 @@ The qualifiers are old, new, work, gaming, studio, backup and main, and the Ital
 
 ## <picture><img src="../imgs/figures/title_dns.svg" width="28" align="absmiddle" alt=""></picture> What Netmap reads
 
-**From ZTNET**, two requests a poll: the members, with their name, addresses, authorisation, last seen, notes and labels, and the configuration of the network, with its routes, DNS, address pools, MTU and whether it is private. If ZTNET does not answer, the page keeps the last data and says how old it is.
+**From ZTNET**, two requests a poll: the members, with their name, addresses, authorisation, last seen, notes and labels, and the configuration of the network, with its routes, DNS, address pools, MTU and whether it is private. If ZTNET does not answer, every page keeps the last data and says how old it is, and the lines of the map are dashed.
 
 **From the local ZeroTier service**, `/peer`, `/status`, `/network` and `/metrics`:
 
@@ -191,11 +195,13 @@ The history lives in memory. It is saved to `HISTORY_FILE` every 120 seconds and
 
 The latency of today and yesterday is compared with the 7 days before them, once each side has 20 samples.
 
+The history of a device removed from ZTNET is forgotten after 30 days.
+
 Until the history fills up, the empty slots stay empty. The page never shows data it does not have.
 
 ### Events
 
-Netmap compares each poll with the one before it, and the Activity page lists what changed:
+Netmap compares each poll with the one before it, and the Activity page lists what changed, by day, with a filter for each kind:
 
 | Event | When |
 | :--- | :--- |
@@ -205,7 +211,7 @@ Netmap compares each poll with the one before it, and the Activity page lists wh
 | Asking to join | A new member waits to be authorised. Netmap never authorises anyone: you do it in ZTNET |
 | Dropped together | Three or more devices went offline in the same poll. That is one problem, usually the connection of the hub, so it is one event |
 
-Requests to join are not mixed with the devices. They stay at the top of the page for as long as they wait.
+Requests to join are not mixed with the devices. They stay under the filters for as long as they wait.
 
 ---
 

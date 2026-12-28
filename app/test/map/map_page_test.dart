@@ -103,7 +103,7 @@ void main() {
               ], later: 20000),
             ),
           );
-          expect(containerOf(t).read(networkProvider)!.devices.first.ms, 99);
+          expect(containerOf(t).read(networkProvider)!.devices.first.node.latencyMs, 99);
           expect(world(t).layout, same(before));
           expect(
             built.where(

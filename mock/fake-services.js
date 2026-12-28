@@ -187,7 +187,7 @@ export function createFakeNetwork(opts = {}) {
           tunneled: false,
           paths: [
             {
-              address: lan ? `192.168.1.${20 + i}/9993` : `93.45.${i}.${10 + i}/9993`,
+              address: lan ? `192.168.1.${20 + i}/9993` : `203.0.113.${10 + (i % 200)}/9993`,
               preferred: true,
               expired: false,
               active: true,
@@ -226,7 +226,7 @@ export function createFakeNetwork(opts = {}) {
               portMappingEnabled: true,
               primaryPort: 9993,
               // the server must NEVER send this to the browser: it is the home's public IP
-              surfaceAddresses: [['93.45.12.10/9993']],
+              surfaceAddresses: [['203.0.113.10/9993']],
             },
           },
         }),

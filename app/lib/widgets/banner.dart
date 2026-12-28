@@ -18,17 +18,16 @@ class ProblemBanner extends ConsumerWidget {
   const ProblemBanner({super.key});
 
   /// whether there is something to say, for a layout that leaves room for it
-  static bool shown(WidgetRef ref) => ref.watch(verdictProvider.select((v) => v.tone == Tone.danger));
+  static bool shown(WidgetRef ref) => ref.watch(problemProvider.select((p) => p != null));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final verdict = ref.watch(verdictProvider);
-    if (verdict.tone != Tone.danger) return const SizedBox.shrink();
+    final problem = ref.watch(problemProvider);
+    if (problem == null) return const SizedBox.shrink();
     final l = L.of(context);
-    final (icon, text, since) = switch (verdict.reason) {
+    final (icon, text, since) = switch (problem) {
       Stale(:final ztnet, :final since) => (Symbols.cloud_off_rounded, ztnet ? l.verdictZtnetDown : l.verdictServerDown, since),
       NetDrop(:final count) => (Symbols.group_off_rounded, count == null ? l.evNetdropMany : l.evNetdrop(count), null),
-      _ => (Symbols.error_rounded, '', null),
     };
     return Semantics(
       container: true,

@@ -70,6 +70,14 @@ Future<void> pumpApp(
   await t.pump(const Duration(milliseconds: 600));
 }
 
+/// Presses the device called [name] on the map, and waits until it is open.
+Future<void> openOnMap(WidgetTester t, String name) async {
+  final sem = t.ensureSemantics();
+  t.semantics.tap(find.semantics.byLabel(RegExp('^$name,')));
+  await t.pumpAndSettle();
+  sem.dispose();
+}
+
 /// A big network: the mock's members plus [extra] generated people with 1–4
 /// devices each, in every state (for the 200-device checks).
 Snapshot bigSnapshot({int extra = 60}) {
@@ -111,83 +119,82 @@ Snapshot bigSnapshot({int extra = 60}) {
   );
 }
 
-/// A network shaped like a real deployment seen in production (names, boxes
-/// and states from it): 43 members, 18 online, 16 inactive, a hub called
-/// CONTROLLER, and NO data from the local ZeroTier service (no latency, no
-/// link type, no versions), as when its token cannot be read.
-Snapshot realSnapshot() {
+/// A larger network without the local ZeroTier service, as when its token
+/// cannot be read: 43 members, 18 online and 16 inactive, with no latency, no
+/// link type and no versions.
+Snapshot noServiceSnapshot() {
   final now = fixtureNow;
   const day = 86400000;
   const online = [
-    'fazen-laptop',
-    'fazen-pc-3',
-    'mevem-pc',
-    'soda-pc',
-    'mattel-pc',
-    'cynro-pc',
-    'frost-laptop',
-    'jek-pc',
-    'jan-pc',
-    'toasty-pc',
-    'kitzu-pc',
-    'daniplant-pc',
-    'kira-laptop',
-    'raffa-pc',
-    'fb-pc',
-    'neksu-pc',
-    'neksu-pc-2',
-    'skaino-pc',
+    'alice-laptop',
+    'alice-pc-3',
+    'wendy-pc',
+    'ruth-pc',
+    'martin-pc',
+    'grace-pc',
+    'heidi-laptop',
+    'bob-pc',
+    'ivy-pc',
+    'oliver-pc',
+    'peggy-pc',
+    'valentine-pc',
+    'judy-laptop',
+    'carol-pc',
+    'ed-pc',
+    'frank-pc',
+    'frank-pc-2',
+    'victor-pc',
   ];
-  const recent = ['fazen-pc', 'elias-pc', 'sick-pc', 'raffa-laptop', 'fb-console', 'skaino-laptop', 'otzell-pc', 'silly-pc', 'mich-laptop'];
+  const recent = ['alice-pc', 'trent-pc', 'dave-pc', 'carol-laptop', 'ed-console', 'victor-laptop', 'walter-pc', 'diana-pc', 'erin-laptop'];
   const inactive = [
-    'fazen-console',
-    'fazen-pc-2',
-    'fazen-phone',
-    'fazen-tablet',
-    'artur-laptop',
-    'riven-pc',
-    'cyther-pc',
-    'fuleio-console',
-    'fubo-pc',
-    'delay-pc',
-    'patrick-pc',
-    'danny-pc',
-    'silvy-pc',
-    'phabio-pc',
-    'sick-pc-2',
-    'sick-phone',
+    'alice-console',
+    'alice-pc-2',
+    'alice-phone',
+    'alice-tablet',
+    'chloe-laptop',
+    'simon-pc',
+    'gloria-pc',
+    'marvin-console',
+    'zoey-pc',
+    'quinn-pc',
+    'abigail-pc',
+    'henry-pc',
+    'laura-pc',
+    'edward-pc',
+    'dave-pc-2',
+    'dave-phone',
   ];
   var ip = 10;
   NetNode member(String name, {required bool on, required int seen}) => NetNode(
     id: name.hashCode.toUnsigned(40).toRadixString(16).padLeft(10, '0'),
     name: name,
-    ips: ['10.121.15.${ip++}'],
+    ips: ['10.147.17.${ip++}'],
     online: on,
     lastSeen: seen,
     uptime: on ? .9 : null,
   );
   return Snapshot(
     updatedAt: now - 5000,
-    networkId: '938a694077eb807d',
-    networkName: 'NAS-Fazen',
+    networkId: 'abcdef1234567890',
+    networkName: 'NAS-Alice',
     pollSeconds: 20,
     nodes: [
-      NetNode(id: 'c0ffee0001', name: 'CONTROLLER', ips: const ['10.121.15.1'], online: true, hub: true, lastSeen: now),
+      NetNode(id: '0000000001', name: 'server', ips: const ['10.147.17.1'], online: true, hub: true, lastSeen: now),
       for (final n in online) member(n, on: true, seen: now),
       for (final (i, n) in recent.indexed) member(n, on: false, seen: now - (i + 1) * day ~/ 2),
       for (final (i, n) in inactive.indexed) member(n, on: false, seen: now - (10 + i * 5) * day),
     ],
     links: const [
-      QuickLink(name: 'Jellyfin', url: 'http://10.121.15.1:8096', up: true, ms: 0),
-      QuickLink(name: 'MineSync', url: 'http://10.121.15.1:8080', up: true, ms: 0),
+      QuickLink(name: 'Jellyfin', url: 'http://10.147.17.1:8096', up: true),
+      QuickLink(name: 'Nextcloud', url: 'http://10.147.17.1:8080', up: true),
     ],
   );
 }
 
-/// [realSnapshot] as seen from fazen-pc-3
-LiveState realLive() {
-  final s = realSnapshot();
-  final me = s.nodes.firstWhere((n) => n.name == 'fazen-pc-3');
+/// [noServiceSnapshot] as seen from alice-pc-3
+LiveState noServiceLive() {
+  final s = noServiceSnapshot();
+  final me = s.nodes.firstWhere((n) => n.name == 'alice-pc-3');
   return LiveState(
     snap: s,
     me: WhoAmI(ip: me.ips.first, name: me.name, id: me.id),

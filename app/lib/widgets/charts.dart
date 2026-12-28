@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/stats.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
-import 'shape.dart';
 import 'tone_block.dart';
 
 /// The last 24 hours in 60 cells of 24 minutes, oldest first: the darker the
@@ -144,7 +143,7 @@ class _Line extends CustomPainter {
         ..moveTo(0, y(v))
         ..lineTo(size.width, y(v));
       canvas.drawPath(
-        dashPath(line, 5, 5),
+        _dashes(line, 5, 5),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5
@@ -297,4 +296,17 @@ Color _stepColor(BuildContext context, int step) {
     4 => mix(.75),
     _ => c.primary,
   };
+}
+
+/// [source] cut into dashes of [on] with gaps of [off].
+Path _dashes(Path source, double on, double off) {
+  final out = Path();
+  for (final m in source.computeMetrics()) {
+    var d = 0.0;
+    while (d < m.length) {
+      out.addPath(m.extractPath(d, d + on), Offset.zero);
+      d += on + off;
+    }
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
-// Golden images of the main screens, light and dark, desktop and phone.
-// `flutter test --update-goldens test/goldens` rewrites them after a wanted
-// change; otherwise any pixel difference fails the test.
+// Golden images of the pages: each one adds a page, a size, a theme or a state
+// that the others do not show. The pictures of the README (../readme) are
+// goldens too. `flutter test --update-goldens test/goldens` rewrites them after
+// a wanted change; otherwise any pixel difference fails the test.
 @Tags(['golden'])
 library;
 
@@ -11,55 +12,47 @@ import 'package:netmap/data/live.dart';
 import '../harness.dart';
 
 const desktop = Size(1280, 800);
+const tablet = Size(820, 1180);
 const phone = Size(390, 844);
 
-void main() {
-  bigNetwork();
-  // a real deployment's shape (see realSnapshot): wide screen, dark, and a phone
-  for (final (name, size, theme) in [
-    ('desktop', const Size(1920, 1080), ThemeMode.dark),
-    ('laptop', const Size(1440, 900), ThemeMode.light),
-    ('phone', phone, ThemeMode.dark),
-  ]) {
-    testWidgets('real network · $name · ${theme.name}', (t) async {
-      await pumpApp(t, size: size, theme: theme, live: realLive());
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('real_${name}_${theme.name}.png'));
-    });
-  }
-  testWidgets('real network · device detail', (t) async {
-    final live = realLive();
-    final id = live.snap!.nodes.firstWhere((n) => n.name == 'fazen-pc-3').id;
-    await pumpApp(t, size: const Size(1440, 900), theme: ThemeMode.dark, live: live, location: '/devices/$id');
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('real_detail_dark.png'));
-  });
-  for (final (page, location) in [('devices', '/devices/0000000003'), ('activity', '/activity'), ('network', '/network')]) {
-    for (final (name, size) in [('desktop', desktop), ('phone', phone)]) {
-      for (final theme in [ThemeMode.light, ThemeMode.dark]) {
-        testWidgets('$page · $name · ${theme.name}', (t) async {
-          await pumpApp(t, size: size, theme: theme, location: location);
-          await expectLater(find.byType(MaterialApp), matchesGoldenFile('${page}_${name}_${theme.name}.png'));
-        });
-      }
-    }
-  }
-  for (final (name, size) in [('desktop', desktop), ('phone', phone)]) {
-    for (final theme in [ThemeMode.light, ThemeMode.dark]) {
-      testWidgets('home · $name · ${theme.name}', (t) async {
-        await pumpApp(t, size: size, theme: theme);
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('home_${name}_${theme.name}.png'));
-      });
-    }
-  }
-}
+LiveState live({bool big = false, bool old = false}) => LiveState(
+  snap: big ? bigSnapshot(extra: 80) : fixtureSnapshot,
+  me: fixtureMe,
+  receivedAt: fixtureNow - (old ? 240000 : 3000),
+  offline: old,
+);
 
-void bigNetwork() {
-  testWidgets('home · 200 devices · desktop · light', (t) async {
-    final s = bigSnapshot(extra: 80);
-    expect(s.nodes.length, greaterThanOrEqualTo(150));
-    await pumpApp(
-      t,
-      live: LiveState(snap: s, me: fixtureMe, receivedAt: fixtureNow - 3000),
-    );
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('home_big_desktop_light.png'));
+void main() {
+  void golden(
+    String name, {
+    required Size size,
+    ThemeMode theme = ThemeMode.light,
+    String location = '/',
+    LiveState? live,
+    Locale locale = const Locale('it'),
+    String? open,
+  }) => testWidgets(name, (t) async {
+    await pumpApp(t, size: size, theme: theme, location: location, live: live, locale: locale);
+    if (open != null) await openOnMap(t, open);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('$name.png'));
   });
+
+  golden('map_desktop_light', size: desktop);
+  golden('map_device_desktop_dark', size: desktop, theme: ThemeMode.dark, open: 'carol-pc');
+  golden('map_old_data_tablet_dark', size: tablet, theme: ThemeMode.dark, live: live(old: true));
+  golden('map_phone_light', size: phone);
+  golden('map_200_devices_desktop_light', size: desktop, live: live(big: true));
+  // no local ZeroTier service: every device that answers is only Online
+  golden('map_no_service_wide_dark', size: const Size(1920, 1080), theme: ThemeMode.dark, live: noServiceLive());
+  golden('map_no_service_phone_dark', size: phone, theme: ThemeMode.dark, live: noServiceLive());
+
+  golden('devices_desktop_light', size: desktop, location: '/devices/0000000003');
+  golden('devices_tablet_light_en', size: tablet, location: '/devices', locale: const Locale('en'));
+  golden('device_phone_dark', size: phone, theme: ThemeMode.dark, location: '/devices/0000000002');
+
+  golden('activity_desktop_dark', size: desktop, theme: ThemeMode.dark, location: '/activity');
+  golden('activity_phone_light', size: phone, location: '/activity');
+
+  golden('network_desktop_light', size: desktop, location: '/network');
+  golden('network_phone_dark', size: phone, theme: ThemeMode.dark, location: '/network');
 }

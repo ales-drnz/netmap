@@ -1,102 +1,80 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netmap/data/api.dart';
+import 'package:netmap/data/model.dart';
 import 'package:netmap/data/stats.dart';
 import 'package:netmap/data/status.dart';
 
 import 'helpers.dart';
 
-Verdict v(Snapshot? s, {int? receivedAt, bool offline = false}) =>
-    verdict(snap: s, receivedAt: receivedAt ?? now - 2000, now: now, offline: offline);
+Problem? problem(Snapshot? s, {int? receivedAt, bool offline = false}) =>
+    problemOf(snap: s, receivedAt: receivedAt ?? now - 2000, now: now, offline: offline);
 
 void main() {
-  group('verdict', () {
-    test('is loading before the first snapshot', () {
-      expect(v(null, receivedAt: 0).reason, isA<Loading>());
-      expect(v(null, receivedAt: 0, offline: true).tone, Tone.danger);
+  group('problem', () {
+    test('none before the first snapshot, unless the server does not answer', () {
+      expect(problem(null, receivedAt: 0), isNull);
+      expect(problem(null, receivedAt: 0, offline: true), isA<Stale>());
     });
 
-    test('is ok when nothing is wrong', () {
-      final r = v(snap());
-      expect(r.tone, Tone.ok);
-      expect(r.counts.online, 2);
-      expect(r.counts.direct, 2);
-      expect(r.counts.atHome, 1);
-      expect(r.counts.internet, 1);
-      expect(r.counts.relay, 0);
-      expect(r.ageSec, 2);
+    test('none when nothing is wrong, nor for a relay or a TCP fallback', () {
+      expect(problem(snap()), isNull);
+      const fallback = Health(zt: ZtStatus(online: true, tcpFallback: true, portMapping: true));
+      expect(
+        problem(
+          snap(
+            nodes: [node(relayed: true, link: Link.relay)],
+            health: fallback,
+          ),
+        ),
+        isNull,
+      );
     });
 
-    test('follows the priority order', () {
-      final relayNodes = [node(relayed: true, link: Link.relay)];
-      expect((v(snap(nodes: relayNodes)).reason as Relayed).count, 1);
-
-      const fallback = Health(zt: ZtStatus(online: true, tcpFallback: true, allowTcpFallback: true, portMapping: true));
-      expect(v(snap(nodes: relayNodes, health: fallback)).reason, isA<TcpFallback>());
-
+    test('old data comes before devices that dropped together', () {
       final drop = NetEvent(t: now - 600000, kind: EventKind.netdrop, count: 3);
-      final r = v(snap(nodes: relayNodes, health: fallback, events: [drop])).reason as NetDrop;
-      expect(r.count, 3);
-      expect(r.t, now - 600000);
+      expect((problem(snap(events: [drop]))! as NetDrop).count, 3);
       // an old netdrop does not count
       final old = NetEvent(t: now - 2 * hourMs, kind: EventKind.netdrop, count: 3);
-      expect(v(snap(nodes: relayNodes, health: fallback, events: [old])).reason, isA<TcpFallback>());
+      expect(problem(snap(events: [old])), isNull);
 
-      final ztnet = v(snap(health: fallback, events: [drop], error: 'ECONNREFUSED', updatedAt: now - 180000));
-      expect(ztnet.tone, Tone.danger);
-      final st = ztnet.reason as Stale;
-      expect(st.ztnet, isTrue);
-      expect(st.ageSec, 180);
-      expect(st.error, 'ECONNREFUSED');
+      final ztnet = problem(snap(events: [drop], error: 'ECONNREFUSED', updatedAt: now - 180000))! as Stale;
+      expect(ztnet.ztnet, isTrue);
+      expect(ztnet.since, now - 180000);
 
-      expect(v(snap(), offline: true).reason, isA<Stale>());
-      final late = v(snap(), receivedAt: now - 120000).reason as Stale;
+      expect(problem(snap(), offline: true), isA<Stale>());
+      final late = problem(snap(), receivedAt: now - 120000)! as Stale;
       expect(late.ztnet, isFalse);
-      expect(late.ageSec, 120);
+      expect(late.since, now - 120000);
     });
+  });
 
-    test('keeps inactive devices out of the counts', () {
-      final r = v(
-        snap(
-          nodes: [
-            node(),
-            node(name: 'b', online: false, lastSeen: now - 3 * dayMs),
-            node(name: 'c', online: false, lastSeen: now - 30 * dayMs),
-            NetNode(id: 'd', name: 'd'),
-          ],
-        ),
-      );
-      expect(r.counts.active, 2);
-      expect(r.counts.online, 1);
-      expect(r.counts.offline, 1);
-      expect(r.counts.inactive, 2);
+  group('counts', () {
+    test('inactive devices are on their own', () {
+      final c = countsOf([
+        node(),
+        node(name: 'b', online: false, lastSeen: now - 3 * dayMs),
+        node(name: 'c', online: false, lastSeen: now - 30 * dayMs),
+        NetNode(id: 'd', name: 'd'),
+      ], now);
+      expect(c.active, 2);
+      expect(c.online, 1);
+      expect(c.of(DeviceStatus.offline), 1);
+      expect(c.inactive, 2);
+      expect(c.total, 4);
     });
 
     test('a device with no path information is online, not direct', () {
-      final r = v(
-        snap(
-          nodes: [
-            node(link: null),
-            node(name: 'b'),
-          ],
-        ),
-      );
-      expect(r.counts.online, 2);
-      expect(r.counts.unknown, 1);
-      expect(r.counts.direct, 1);
-      expect(r.counts.internet, 1);
+      final c = countsOf([node(link: null), node(name: 'b')], now);
+      expect(c.online, 2);
+      expect(c.of(DeviceStatus.online), 1);
+      expect(c.of(DeviceStatus.direct), 1);
     });
 
-    test('one-way devices still count as direct, and are counted on their own', () {
-      final r = v(
-        snap(
-          nodes: [
-            node(halfOpen: true),
-            node(name: 'b'),
-          ],
-        ),
-      );
-      expect(r.counts.direct, 2);
-      expect(r.counts.oneWay, 1);
+    test('a device that gives no reply is online, and not direct', () {
+      final c = countsOf([node(halfOpen: true), node(name: 'b')], now);
+      expect(c.online, 2);
+      expect(c.of(DeviceStatus.oneWay), 1);
+      expect(c.of(DeviceStatus.direct), 1);
     });
   });
 

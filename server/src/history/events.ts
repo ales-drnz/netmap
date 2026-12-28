@@ -2,7 +2,7 @@ import type { NetEvent, Pending } from '../../../shared/api.js';
 import type { SampleNode } from './samples.js';
 import { EVENT_MAX, type HistoryState, type NodeState } from './state.js';
 
-export const median = (xs: readonly number[]): number | null => {
+const median = (xs: readonly number[]): number | null => {
   const s = xs.slice().sort((a, b) => a - b);
   return s.length ? (s[s.length >> 1] as number) : null;
 };

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:netmap/data/live.dart';
+import 'package:netmap/data/status.dart';
 import 'package:netmap/platform/sse_types.dart';
 
 final _snapshot = File('test/fixtures/snapshot.json').readAsStringSync();
@@ -102,11 +103,11 @@ void main() {
     expect(c.read(liveProvider).snap, isNotNull);
   });
 
-  test('a server that does not answer marks the page offline, and the verdict says so', () async {
+  test('a server that does not answer marks the page offline, and the problem is old data', () async {
     final c = containerWith(client: server(fail: true));
     c.listen(liveProvider, (_, _) {});
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(c.read(liveProvider).offline, isTrue);
-    expect(c.read(verdictProvider).reason.runtimeType.toString(), 'Stale');
+    expect(c.read(problemProvider), isA<Stale>());
   });
 }

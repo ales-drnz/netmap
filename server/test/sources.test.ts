@@ -14,7 +14,7 @@ describe('isPrivateAddr', () => {
     ['172.31.255.1/9993', true],
     ['172.32.0.1/9993', false],
     ['172.15.0.1/9993', false],
-    ['93.45.1.11/9993', false],
+    ['203.0.113.11/9993', false],
     ['::1', true],
     ['[fe80::1]/9993', true],
     ['fd12:3456::1/9993', true],
@@ -36,9 +36,9 @@ describe('peerInfo: privacy and shape', () => {
       versionMajor: 1,
       tunneled: false,
       paths: [
-        { address: '93.45.1.11/9993', preferred: false, expired: false, active: true, lastReceive: 5, lastSend: 6 },
+        { address: '203.0.113.11/9993', preferred: false, expired: false, active: true, lastReceive: 5, lastSend: 6 },
         { address: '2001:db8::7/9993', preferred: true, expired: false, active: true, lastReceive: 10, lastSend: 11 },
-        { address: '81.2.3.4/9993', preferred: true, expired: true, active: false },
+        { address: '198.51.100.4/9993', preferred: true, expired: true, active: false },
       ],
     },
   ])[0];
@@ -56,7 +56,7 @@ describe('peerInfo: privacy and shape', () => {
       lastSend: 11,
     });
     const text = JSON.stringify(info);
-    for (const ip of ['93.45', '2001:db8', '81.2.3.4', '9993']) expect(text).not.toContain(ip);
+    for (const ip of ['203.0.113', '2001:db8', '198.51.100.4', '9993']) expect(text).not.toContain(ip);
   });
 
   it('relay, unknown version and latency -1 become null', () => {
@@ -82,9 +82,9 @@ describe('statusInfo / localNetworkInfo', () => {
     const s = statusInfo({
       online: true,
       version: '1.14.2',
-      config: { settings: { surfaceAddresses: [['93.45.12.10/9993']], primaryPort: 9993 } },
+      config: { settings: { surfaceAddresses: [['203.0.113.10/9993']], primaryPort: 9993 } },
     });
-    expect(JSON.stringify(s)).not.toContain('93.45');
+    expect(JSON.stringify(s)).not.toContain('203.0.113');
     expect(s).toEqual({
       online: true,
       version: '1.14.2',

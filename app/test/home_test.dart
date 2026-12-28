@@ -75,7 +75,7 @@ void serviceIcons() {
   testWidgets('a service icon that does not load leaves the initial', (t) async {
     final links = [
       for (final (i, l) in fixtureSnapshot.links.indexed)
-        QuickLink(name: l.name, url: l.url, description: l.description, up: l.up, ms: l.ms, icon: '/api/services/$i/icon?v=x'),
+        QuickLink(name: l.name, url: l.url, description: l.description, up: l.up, icon: '/api/services/$i/icon?v=x'),
     ];
     final snap = Snapshot(
       updatedAt: fixtureSnapshot.updatedAt,

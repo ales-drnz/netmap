@@ -19,7 +19,7 @@ final mapContentProvider = Provider<MapContent>((ref) {
 });
 
 /// The data is old: Netmap or ZTNET does not answer.
-final staleProvider = Provider<bool>((ref) => ref.watch(verdictProvider.select((v) => v.reason is Stale)));
+final staleProvider = Provider<bool>((ref) => ref.watch(problemProvider.select((p) => p is Stale)));
 
 class PickedDevice extends Notifier<String?> {
   @override

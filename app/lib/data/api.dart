@@ -275,20 +275,11 @@ class NetConfig {
 
 /// the ZeroTier service of the node hosting Netmap (/status)
 class ZtStatus {
-  const ZtStatus({
-    this.online = false,
-    this.version,
-    this.tcpFallback = false,
-    this.forceTcpRelay = false,
-    this.allowTcpFallback = false,
-    this.portMapping,
-    this.port,
-  });
+  const ZtStatus({this.online = false, this.version, this.tcpFallback = false, this.forceTcpRelay = false, this.portMapping, this.port});
   final bool online;
   final String? version;
   final bool tcpFallback;
   final bool forceTcpRelay;
-  final bool allowTcpFallback;
   final bool? portMapping;
   final int? port;
 
@@ -297,7 +288,6 @@ class ZtStatus {
     version: _str(j['version']),
     tcpFallback: _bool(j['tcpFallback']) ?? false,
     forceTcpRelay: _bool(j['forceTcpRelay']) ?? false,
-    allowTcpFallback: _bool(j['allowTcpFallback']) ?? false,
     portMapping: _bool(j['portMapping']),
     port: _int(j['port']),
   );
@@ -358,18 +348,7 @@ class Health {
 }
 
 class QuickLink {
-  const QuickLink({
-    required this.name,
-    required this.url,
-    this.description,
-    this.app,
-    this.color,
-    this.up,
-    this.ms,
-    this.downSince,
-    this.hours = const [],
-    this.icon,
-  });
+  const QuickLink({required this.name, required this.url, this.description, this.app, this.color, this.up, this.downSince, this.icon});
   final String name;
   final String url;
   // from services.json (optional: QUICK_LINKS only gives name and URL)
@@ -382,13 +361,9 @@ class QuickLink {
   // reachability check done by the server
   /// null = not checked yet
   final bool? up;
-  final double? ms;
 
   /// start of the ongoing outage (epoch ms), null if it answers
   final int? downSince;
-
-  /// 24 hourly buckets: fraction of successful checks, null = no data
-  final List<double?> hours;
 
   /// the service's icon, served by Netmap itself (a same-origin path); null = none
   final String? icon;
@@ -400,9 +375,7 @@ class QuickLink {
     app: _str(j['app']),
     color: _str(j['color']),
     up: _bool(j['up']),
-    ms: _dbl(j['ms']),
     downSince: _int(j['downSince']),
-    hours: _nullableNums(j['hours']),
     icon: _str(j['icon']),
   );
 }

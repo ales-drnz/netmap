@@ -1,8 +1,8 @@
 <picture><img src="imgs/figures/banner.svg" width="100%" alt="Netmap. A live map and dashboard for your ZeroTier network."></picture>
 
 <p>
-<a href="https://github.com/ales-drnz/netmap/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="111" alt="release 0.1.1"></picture></a>
-<a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
+<a href="https://github.com/ales-drnz/netmap/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="111" alt="release 0.2.0"></picture></a>
+<a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.50"></picture></a>
 <a href="#install"><picture><img src="imgs/figures/badge_docker.svg" width="82" alt="Docker"></picture></a>
 <a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
 <a href="https://github.com/ales-drnz/netmap"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>
@@ -15,7 +15,7 @@ A web page for the members of a private ZeroTier network managed with [ZTNET](ht
 
 <p><a href="#install"><picture><img src="imgs/figures/link_install.svg" width="107" alt="Install"></picture></a><a href="doc/guide.md"><picture><img src="imgs/figures/link_guide.svg" width="107" alt="Guide"></picture></a><a href="CHANGELOG.md"><picture><img src="imgs/figures/link_changelog.svg" width="140" alt="Changelog"></picture></a></p>
 
-<picture><img src="imgs/figures/overview.webp" width="100%" alt="The map: the hub, joined to a lane for each state, with the devices of each. On the left how you are connected, your address and the services"></picture>
+<picture><img src="imgs/figures/overview.webp" width="100%" alt="The map: the hub, joined to a lane for each state, with its count and its devices. On the left how you are connected, your address and the services"></picture>
 
 ---
 
@@ -71,7 +71,7 @@ Netmap runs in Docker, beside ZeroTier and ZTNET. It shares the network of the Z
 ```yaml
 services:
   netmap:
-    image: ghcr.io/ales-drnz/netmap:latest   # or :0.1 for 0.1.x, or :0.1.1
+    image: ghcr.io/ales-drnz/netmap:latest   # or :0.2 for 0.2.x, or :0.2.0
     container_name: netmap
     restart: always
     network_mode: service:zerotier
@@ -108,19 +108,19 @@ The [guide](doc/guide.md#settings) has every setting, and what to do when [ZeroT
 
 ### <picture><img src="imgs/figures/title_hub.svg" width="28" align="absmiddle" alt=""></picture> A device on the map
 
-<picture><img src="imgs/figures/map.webp" width="100%" alt="The map with the panel of a device open: no reply, 50 ms typical, seen now, 96.3% available, then its technical details and its latency over time"></picture>
+<picture><img src="imgs/figures/map.webp" width="100%" alt="The map with a device open on the left: no reply, 50 ms typical, seen now, 96.3% available, then its last 24 hours and its latency over time"></picture>
 
 Tap a device and its details open beside the map. This one is online in ZTNET, but has stopped answering the hub.
 
 ### <picture><img src="imgs/figures/title_devices.svg" width="28" align="absmiddle" alt=""></picture> Devices
 
-<picture><img src="imgs/figures/devices.webp" width="100%" alt="The Devices page: a search field, filters by state, the devices grouped by person, and the details of the chosen one"></picture>
+<picture><img src="imgs/figures/devices.webp" width="100%" alt="The Devices page: a search field, a filter with its count for each state, the devices grouped by person, and the details of the chosen one"></picture>
 
 Every device, grouped by person. Search by name, person or address, or keep one state only.
 
 ### <picture><img src="imgs/figures/title_lan.svg" width="28" align="absmiddle" alt=""></picture> Network
 
-<picture><img src="imgs/figures/network.webp" width="100%" alt="The Network page: devices online, typical latency, availability and drops, then what is configured, received and applied, the ZeroTier service of the hub, the types of device and their versions"></picture>
+<picture><img src="imgs/figures/network.webp" width="100%" alt="The Network page: on the left the devices online, the typical latency, the availability and the drops. On the right what is configured, received and applied, the ZeroTier service of the hub, the types of device and their versions"></picture>
 
 The numbers of the whole network, and the DNS, routes and addresses followed from ZTNET to the hub, so you see where they stop.
 
@@ -128,7 +128,7 @@ The numbers of the whole network, and the DNS, routes and addresses followed fro
 
 <table>
 <tr>
-<td width="25%"><picture><img src="imgs/figures/phone.webp" width="100%" alt="The map on a phone: the lanes go down from the hub, over a panel with how you are connected"></picture></td>
+<td width="25%"><picture><img src="imgs/figures/phone.webp" width="100%" alt="The map on a phone: how you are connected and the services, then the hub with its lanes going down"></picture></td>
 <td width="75%"><picture><img src="imgs/figures/dark.webp" width="100%" alt="The map in the dark theme"></picture></td>
 </tr>
 </table>

@@ -1,6 +1,6 @@
 {
   "name": "netmap",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A live map and dashboard for your ZeroTier network, for ZTNET.",
   "license": "BSD-3-Clause",
   "author": "Alessandro Di Ronza",
@@ -16,6 +16,7 @@
   "scripts": {
     "dev": "tsx mock/dev.ts",
     "dev:web": "cd app && flutter run -d web-server",
+    "readme:images": "node scripts/readme-images.mjs",
     "gen:l10n": "cd app && flutter gen-l10n",
     "build:web": "node scripts/build-web.mjs",
     "build:server": "node scripts/build-server.mjs",
