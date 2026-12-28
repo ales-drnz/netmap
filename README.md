@@ -1,34 +1,77 @@
-# Netmap
+<picture><img src="imgs/figures/banner.svg" width="100%" alt="Netmap. A live map and dashboard for your ZeroTier network."></picture>
 
-#### A live map and dashboard for your ZeroTier network.
+<p>
+<a href="https://github.com/ales-drnz/netmap/releases/latest"><picture><img src="imgs/figures/badge_release.svg" width="111" alt="release 0.1.0"></picture></a>
+<a href="https://flutter.dev"><picture><img src="imgs/figures/badge_engine.svg" width="104" alt="Flutter 3.47"></picture></a>
+<a href="#install"><picture><img src="imgs/figures/badge_docker.svg" width="82" alt="Docker"></picture></a>
+<a href="LICENSE"><picture><img src="imgs/figures/badge_license.svg" width="120" alt="BSD-3-Clause"></picture></a>
+<a href="https://github.com/ales-drnz/netmap"><picture><img src="imgs/figures/badge_stars.svg" width="64" alt="Star"></picture></a>
+<a href="https://discord.gg/g2Qf4Mq9MP"><picture><img src="imgs/figures/badge_discord.svg" width="86" alt="Discord"></picture></a>
+<a href="https://www.patreon.com/cw/ales_drnz"><picture><img src="imgs/figures/badge_patreon.svg" width="86" alt="Patreon"></picture></a>
+<a href="https://www.buymeacoffee.com/ales.drnz"><picture><img src="imgs/figures/badge_coffee.svg" width="136" alt="Buy Me a Coffee"></picture></a>
+</p>
 
-[![](https://img.shields.io/github/v/release/ales-drnz/netmap?style=for-the-badge&label=release)](https://github.com/ales-drnz/netmap/releases)
-[![](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg?style=for-the-badge)](LICENSE)
-[![](https://img.shields.io/badge/ZeroTier-ZTNET-FFB441.svg?style=for-the-badge&logo=zerotier&logoColor=white)](https://ztnet.network)
-[![](https://img.shields.io/badge/Docker-ghcr.io-2496ED.svg?style=for-the-badge&logo=docker&logoColor=white)](#installation)
-[![](https://img.shields.io/badge/Flutter-Web-02569B.svg?style=for-the-badge&logo=flutter&logoColor=white)](app)
-[![](https://img.shields.io/github/stars/ales-drnz/netmap?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ales-drnz/netmap)
-[![](https://img.shields.io/discord/1485588004029333516?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/g2Qf4Mq9MP)
-[![](https://img.shields.io/badge/Patreon-F96854?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/cw/ales_drnz)
-[![](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/ales.drnz)
+A web page for the members of a private ZeroTier network managed with [ZTNET](https://ztnet.network). It shows who is connected, how, and how well, and the services you can reach inside the network. It only reads: nothing on the page changes the network.
+
+<p><a href="#install"><picture><img src="imgs/figures/link_install.svg" width="107" alt="Install"></picture></a><a href="doc/guide.md"><picture><img src="imgs/figures/link_guide.svg" width="107" alt="Guide"></picture></a><a href="CHANGELOG.md"><picture><img src="imgs/figures/link_changelog.svg" width="140" alt="Changelog"></picture></a></p>
+
+<picture><img src="imgs/figures/overview.webp" width="100%" alt="The map: the hub, joined to a lane for each state, with the devices of each. On the left how you are connected, your address and the services"></picture>
+
+---
+
+## Features
 
 <table>
 <tr>
-<td valign="middle" width="90"><img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/netmap.png" width="70" alt="logo"></td>
-<td valign="middle"><code>netmap</code> is a read-only web page for the members of a private ZeroTier network managed with <a href="https://ztnet.network">ZTNET</a>. It shows <b>who is connected, how, and how well</b>: a map of every device around the hub, direct or relayed links with their latency, 24-hour availability, what changed and when, and the services you can reach inside the network. The ZTNET token never leaves the server, and nobody's public IP ever reaches the browser.</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_1.svg" width="28" align="absmiddle" alt=""></picture> A map of the network</h3>
+<p><picture><img src="imgs/figures/feature_1.svg" width="100%" alt="The map of a small network, with example devices: the hub on the left, joined to one lane for each state. Four devices are direct, two go through a relay and one of them is you, one gives no reply, four are offline and one has been inactive for over 7 days"></picture></p>
+<p>The hub and a lane for each state, with the devices of a person side by side. Your own device has a ring around it.</p>
+</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_2.svg" width="28" align="absmiddle" alt=""></picture> Direct, or through a relay</h3>
+<p><picture><img src="imgs/figures/feature_2.svg" width="100%" alt="Four paths from the hub, with example values: one over the local network at 3 ms, one over the internet at 64 ms, one through a relay, which has no latency to show, and one where the hub sends but has heard nothing for 2 minutes, so the device gives no reply"></picture></p>
+<p>You see which way each device is reached, and how fast. A device that has stopped answering has a lane of its own.</p>
+</td>
+</tr>
+<tr></tr>
+<tr>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_3.svg" width="28" align="absmiddle" alt=""></picture> Plain words first</h3>
+<p><picture><img src="imgs/figures/feature_3.svg" width="100%" alt="The page of a device, with example values: alice-pc, direct, Alice’s computer. Its typical speed is 46 ms, it was seen now and was available for 96.4% of the last 24 hours. The technical details follow: address, version, where it goes through and paths"></picture></p>
+<p>The state, the speed and when a device was last seen come first. Addresses, versions and paths are right under them.</p>
+</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_4.svg" width="28" align="absmiddle" alt=""></picture> 24 hours at a glance</h3>
+<p><picture><img src="imgs/figures/feature_4.svg" width="100%" alt="The last 24 hours of four example devices, as strips of 60 slots of 24 minutes: darker is more online, home-tv was off for four slots, new-laptop has no data before it joined. Below, the last 90 latency samples of alice-pc: a median of 46 ms, from 49 the week before"></picture></p>
+<p>Each device has its last day in a strip, and its latency beside that of the week before. Where there is no data, the strip stays empty.</p>
+</td>
+</tr>
+<tr></tr>
+<tr>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_5.svg" width="28" align="absmiddle" alt=""></picture> What changed</h3>
+<p><picture><img src="imgs/figures/feature_5.svg" width="100%" alt="Five example events, newest first. Three devices that dropped together are one event. Then a latency of 283 ms where the median is 36, a console that now goes through a relay, a laptop back online, and a new device that asks to join, to be authorised in ZTNET"></picture></p>
+<p>Drops, returns, path changes, latency spikes and requests to join. Three or more devices that drop together make one event, not three.</p>
+</td>
+<td width="50%" valign="top">
+<h3><picture><img src="imgs/figures/icon_6.svg" width="28" align="absmiddle" alt=""></picture> Private where it matters</h3>
+<p><picture><img src="imgs/figures/feature_6.svg" width="100%" alt="What the server reads, and what the browser gets of it. Of the tokens and of the public address of the hub, nothing. Of the public address of a device, only that it is direct and over IPv4. Names, ZeroTier addresses, latency and versions pass as they are"></picture></p>
+<p>Every member can open the page, so tokens and public addresses stay on the server. The page is read-only: you authorise members in ZTNET.</p>
+</td>
 </tr>
 </table>
 
 ---
 
-## Installation
+## Install
 
-Netmap runs next to ZeroTier and ZTNET, sharing the ZeroTier container's network: it is reachable **only** from inside the ZeroTier network, and no port is published on the host.
+Netmap runs in Docker, beside ZeroTier and ZTNET. It shares the network of the ZeroTier container, so you reach it from inside your ZeroTier network, and no port is published on the host. Add it to the compose file of the other two:
 
 ```yaml
 services:
   netmap:
-    image: ghcr.io/ales-drnz/netmap:latest   # or :0.1 to stay on 0.1.x, or :0.1.0 for exactly that release
+    image: ghcr.io/ales-drnz/netmap:latest   # or :0.1 for 0.1.x, or :0.1.0
     container_name: netmap
     restart: always
     network_mode: service:zerotier
@@ -48,330 +91,74 @@ volumes:
   netmap_data:
 ```
 
-The ZeroTier token is read automatically from the mounted volume. ZeroTier keeps it root-only, so Netmap starts as root only to read it, then drops to uid 1000 before serving anything. If ZeroTier runs elsewhere, pass the token with `ZT_AUTHTOKEN`:
+Create the API token in ZTNET, under *Account → API*. The network ID is the 16-character code on the page of the network. Then open `http://<zerotier-ip-of-the-host>:8082` from any device in the network.
 
-```sh
-docker exec zerotier cat /var/lib/zerotier-one/authtoken.secret
-```
+| Part&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it needs |
+| :--- | :--- |
+| <picture><img src="imgs/figures/os_ztnet.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;ZTNET | Its REST API and a token. The members and the configuration come from here |
+| <picture><img src="imgs/figures/os_zerotier.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;ZeroTier | Its data volume, mounted read-only. Latency, paths and versions come from here. Without it the map still works, but cannot tell direct from relayed |
+| <picture><img src="imgs/figures/os_docker.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Docker | `amd64` or `arm64`. Or Node.js 22 or newer, [without Docker](doc/building.md#run-without-docker) |
+| <picture><img src="imgs/figures/os_web.svg" width="20" align="absmiddle" alt=""></picture>&nbsp;Browser | WebAssembly where the browser has it, JavaScript elsewhere. Nothing is loaded from the internet |
 
-Then open `http://<zerotier-ip-of-the-host>:8082` from any device in the network.
-
-The ZTNET API token is created in ZTNET under *Account → API*. The network id is the 16-character hex string on the network's page.
-
-## Requirements
-
-| | Minimum | Notes |
-| :--- | :--- | :--- |
-| **ZTNET** | any version with the REST API | the member list and the network config come from it |
-| **ZeroTier** | 1.12 | the local service gives latency, paths and client versions; optional but recommended |
-| **Docker** | amd64 or arm64 | or Node.js 22+ to run the bundle directly |
-| **Browser** | any evergreen browser with WebGL 2 | WebAssembly where supported (Chrome, Edge), JavaScript elsewhere, chosen on its own. No internet needed: engine, fonts and icons are bundled |
+The [guide](doc/guide.md#settings) has every setting, and what to do when [ZeroTier runs elsewhere](doc/guide.md#the-zerotier-token). To try Netmap without a network, [start it with demo data](doc/building.md#try-it-with-demo-data).
 
 ---
 
-## Contents
+## A look inside
 
-* [Visuals](#visuals)
-* [Features](#features)
-* [Quick start](#quick-start)
-* [Guide](#guide)
-  <details>
-  <summary><a href="#1-configuration"><b>1. Configuration</b></a></summary>
+### <picture><img src="imgs/figures/title_hub.svg" width="28" align="absmiddle" alt=""></picture> A device on the map
 
-  * [1.1 Environment variables](#11-environment-variables)
-  * [1.2 Services](#12-services)
-  * [1.3 Naming devices](#13-naming-devices)
+<picture><img src="imgs/figures/map.webp" width="100%" alt="The map with the panel of a device open: no reply, 50 ms typical, seen now, 96.3% available, then its technical details and its latency over time"></picture>
 
-  </details>
+Tap a device and its details open beside the map. This one is online in ZTNET, but has stopped answering the hub.
 
-  <details>
-  <summary><a href="#2-what-it-reads"><b>2. What it reads</b></a></summary>
+### <picture><img src="imgs/figures/title_devices.svg" width="28" align="absmiddle" alt=""></picture> Devices
 
-  * [2.1 From ZTNET](#21-from-ztnet)
-  * [2.2 From the local ZeroTier service](#22-from-the-local-zerotier-service)
-  * [2.3 Traffic metrics](#23-traffic-metrics)
+<picture><img src="imgs/figures/devices.webp" width="100%" alt="The Devices page: a search field, filters by state, the devices grouped by person, and the details of the chosen one"></picture>
 
-  </details>
+Every device, grouped by person. Search by name, person or address, or keep one state only.
 
-  <details>
-  <summary><a href="#3-history-and-events"><b>3. History and events</b></a></summary>
-  </details>
+### <picture><img src="imgs/figures/title_lan.svg" width="28" align="absmiddle" alt=""></picture> Network
 
-  <details>
-  <summary><a href="#4-privacy"><b>4. Privacy</b></a></summary>
-  </details>
+<picture><img src="imgs/figures/network.webp" width="100%" alt="The Network page: devices online, typical latency, availability and drops, then what is configured, received and applied, the ZeroTier service of the hub, the types of device and their versions"></picture>
 
-  <details>
-  <summary><a href="#5-development"><b>5. Development</b></a></summary>
-  </details>
+The numbers of the whole network, and the DNS, routes and addresses followed from ZTNET to the hub, so you see where they stop.
 
-* [Licence](#licence)
-
----
-
-## Visuals
-
-#### The map: you, the hub, and a lane for every state
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/overview.png" width="100%">
-</p>
-
-#### A device, in plain words
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/map.png" width="100%">
-</p>
-
-#### Every device and its technical details
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/devices.png" width="100%">
-</p>
-
-#### Latency, traffic and availability over time
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/stats.png" width="100%">
-</p>
-
-#### Dark theme
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/dark.png" width="100%">
-</p>
-
-#### On a phone
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/phone.png" width="320">
-</p>
-
-#### A big network, from afar: every device in its state's lane, each person's together
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ales-drnz/netmap/main/imgs/big.png" width="100%">
-</p>
-
----
-
-## Features
+### <picture><img src="imgs/figures/title_mobile.svg" width="28" align="absmiddle" alt=""></picture> On a phone, and in the dark
 
 <table>
 <tr>
-<td valign="middle" width="48"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/globe.png" width="32"></td>
-<td valign="middle" width="45%"><b>A map of the network</b><br>the hub and one lane per state (direct, online, relay, no reply, offline, inactive), each person's devices together under their name.</td>
-<td valign="middle" width="48"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/zap.png" width="32"></td>
-<td valign="middle" width="45%"><b>Live</b><br>a new snapshot is pushed to every open page after each poll, over Server-Sent Events.</td>
-</tr>
-<tr>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/activity.png" width="32"></td>
-<td valign="middle"><b>Latency that means something</b><br>median, 95th percentile and jitter, and each device compared with itself the week before.</td>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/triangle-alert.png" width="32"></td>
-<td valign="middle"><b>Plain words first</b><br>"Online", "through a relay": the state first, then latency, IPs and versions right under it, nothing hidden.</td>
-</tr>
-<tr>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/layers.png" width="32"></td>
-<td valign="middle"><b>Configured, received, applied</b><br>DNS, routes and addresses followed from the controller to the hub, so you see where the chain breaks.</td>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/list-plus.png" width="32"></td>
-<td valign="middle"><b>What changed</b><br>disconnections, path changes and latency spikes; three devices dropping together are one incident, not three.</td>
-</tr>
-<tr>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/hard-drive.png" width="32"></td>
-<td valign="middle"><b>Services directory</b><br>what you can reach inside the network, how to connect, and whether it answers right now.</td>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/key-round.png" width="32"></td>
-<td valign="middle"><b>Read-only by design</b><br>everyone in the network can open it; authorizing members stays in ZTNET.</td>
-</tr>
-<tr>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/shield-check.png" width="32"></td>
-<td valign="middle"><b>Private where it matters</b><br>public IPs are used on the server to tell LAN from internet, and never sent to the browser.</td>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/package.png" width="32"></td>
-<td valign="middle"><b>One file to run</b><br>the server is a single bundle with no <code>node_modules</code>; the image is amd64 and arm64.</td>
-</tr>
-<tr>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/sliders-horizontal.png" width="32"></td>
-<td valign="middle"><b>Readable by everyone</b><br>every state has a colour, an icon and a word, never colour alone; AA contrast in both themes, keyboard and screen reader friendly, and nothing that moves.</td>
-<td valign="middle"><img src="https://raw.githubusercontent.com/ales-drnz/svg-icons/main/png/tag.png" width="32"></td>
-<td valign="middle"><b>English and Italian</b><br>one word per concept in both languages, light, dark or system theme, and a layout made for desktop and for phones.</td>
+<td width="25%"><picture><img src="imgs/figures/phone.webp" width="100%" alt="The map on a phone: the lanes go down from the hub, over a panel with how you are connected"></picture></td>
+<td width="75%"><picture><img src="imgs/figures/dark.webp" width="100%" alt="The map in the dark theme"></picture></td>
 </tr>
 </table>
 
----
-
-## Quick start
-
-Try it without a ZeroTier network: the mock starts a fake ZTNET and a fake ZeroTier service with demo data. Building the web app needs [Flutter](https://docs.flutter.dev/get-started) 3.47 or newer.
-
-```bash
-git clone https://github.com/ales-drnz/netmap.git
-cd netmap
-npm install
-npm run build:web
-npm run dev
-```
-
-Open `http://localhost:8082`. `npx tsx mock/dev.ts 50` adds fifty more devices.
+On a phone the lanes go down from the hub. The theme is light, dark or the one of the system, and the page is in English and Italian.
 
 ---
 
-## Guide
+## How it works
 
-### 1. Configuration
+<picture><img src="imgs/figures/architecture.svg" width="100%" alt="Every 20 seconds Netmap reads ZTNET, the local ZeroTier service and your services, records what changed, and sends one snapshot to every open page over Server-Sent Events. The history is saved every 120 seconds. No port is published on the host, and no token or public address leaves the server"></picture>
 
-#### 1.1 Environment variables
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `ZTNET_URL` | `http://ztnet:3000` | ZTNET address, from inside the Docker network |
-| `ZTNET_API_TOKEN` | — | **required**. Stays on the server |
-| `ZTNET_NETWORK_ID` | — | **required**. The 16-character network id |
-| `HUB_NODE_NAME` | — | name or address of the member drawn at the centre, usually the host. Without it, the centre is the network itself |
-| `ZT_SERVICE_URL` | `http://127.0.0.1:9993` | local ZeroTier service. Reads the token from the mounted `zerotier` volume |
-| `ZT_AUTHTOKEN` | — | ZeroTier service token, if the volume is not mounted. Wins over the file |
-| `ZT_AUTHTOKEN_FILE` | `/var/lib/zerotier-one/authtoken.secret` | where the token is read from |
-| `NETMAP_UID` / `NETMAP_GID` | `1000` | user and group Netmap drops to after reading the token as root. `NETMAP_KEEP_ROOT=1` stays root |
-| `SERVICES_FILE` | `services.json` next to the server | services shown in the home panel, opened with a tap, see [1.2](#12-services) |
-| `QUICK_LINKS` | — | quick alternative to `services.json`: `Name=URL,Name=URL` |
-| `SHOW_OFFLINE` | `true` | `false` hides offline devices; they are not even sent to the browser |
-| `POLL_SECONDS` | `20` | how often ZTNET is polled (minimum 5) |
-| `SPIKE_MS` | `150` | a latency above this, and at least three times the recent median, is a spike |
-| `ONLINE_WINDOW_MINUTES` | `5` | "seen within N minutes" means online, when ZTNET gives no status |
-| `HISTORY_FILE` | `/data/history.json` | where history is saved. If the folder is not writable, history stays in memory |
-| `SAVE_SECONDS` | `120` | how often history is saved (minimum 30); also saved on shutdown |
-| `PORT` | `8082` | listening port, inside the ZeroTier container's network |
-| `BIND_HOST` | `0.0.0.0` | listening address |
-
-#### 1.2 Services
-
-Mount a `services.json` (see [`services.example.json`](services.example.json)) at `/app/services.json`:
-
-```json
-[
-  {
-    "name": "Jellyfin",
-    "url": "http://10.147.17.10:8096",
-    "description": "Movies and shows",
-    "app": "Jellyfin for iOS, Android and TV",
-    "host": "nas",
-    "color": "#aa5cc3"
-  }
-]
-```
-
-Only `name` and `url` are required. `host` is the member that runs the service, so the page can say a service is down because its host is offline. On every poll the server opens a TCP connection to each configured address, and to nothing else: the page says whether the service **answers**, not whether it works for you.
-
-**Icons.** Netmap shows each service with its own icon, found by the server: it reads the icon the service's page declares (`<link rel="icon">`, `apple-touch-icon`), or `/favicon.ico`, and serves it from Netmap itself, so the browser never contacts the service for it. The search stays on the configured address (same scheme, host and port; redirects only within it), accepts only PNG, ICO, JPEG, GIF or WebP up to 256 KB (no SVG), and runs at most once a day per service. Without an icon the page shows the service's initial in `color`. To choose the icon yourself, add `"icon"`: an `http(s)` URL, or an image file next to `services.json` (for example `"icon": "icons/jellyfin.png"`).
-
-#### 1.3 Naming devices
-
-Owner and device type come from the member name. The suggested convention is `person-type[-qualifier]`, all lowercase: `alice-pc`, `alice-phone-work`, `bob-tablet`, `home-tv`, `carol-pc-2`.
-
-The type is recognised anywhere in the name, so `PC-Dave` and `LAPTOP-Erin` work too. The owner is the first part that is not a type, and trailing digits are ignored when grouping (`carol2-pc` joins `carol`). Recognised types and synonyms:
-
-| Type | Words |
-| :--- | :--- |
-| PC | pc, desktop, computer, workstation, imac |
-| Laptop | laptop, notebook, macbook |
-| Phone | phone, iphone, android, smartphone, pixel, galaxy |
-| Tablet | tablet, ipad |
-| TV | tv, chromecast, firestick, appletv, shield |
-| Server | server, nas, controller, pi, raspberry, vm, proxmox |
-| Console | console, ps5, xbox, switch, steamdeck |
-| Other | iot, cam, printer, sensor |
-
-On the map, in each state's lane, a person's devices sit together; two or more get their owner's name above them.
-
-### 2. What it reads
-
-#### 2.1 From ZTNET
-
-The member list (name, addresses, authorization, last seen), the network configuration (routes, DNS, address pools, MTU, privacy) and the notes and labels you wrote on members. Members waiting for authorization are listed as **access requests**, separately from devices: Netmap never authorizes anyone, that stays in ZTNET.
-
-#### 2.2 From the local ZeroTier service
-
-With the `zerotier` volume mounted, `GET /peer`, `/status` and `/network` give:
-
-- **latency** and **path type**: `lan` (same physical network), `wan` (direct over the internet) or `relay` (no direct path). ZTNET's REST API has no connection status, so without the local service relay and direct are unknown;
-- **client version**, compared across the network: Netmap never calls a version "outdated", it says "someone in the network runs 1.14.2";
-- **half-open paths**: we keep sending, the device has stopped answering;
-- **active paths** and the address family;
-- **service health**: TCP fallback in progress, forced TCP relay, port mapping off;
-- **what reached the hub**: the network as the hub received it, to compare with what the controller configured.
-
-ZeroTier roots (`PLANET`, `MOON`) are not devices and are ignored.
-
-#### 2.3 Traffic metrics
-
-ZeroTier counts **packets** per device, not bytes, and Netmap calls them packets. Bytes exist for the whole node, split by UDP and TCP: traffic over TCP gave up on the direct path, so its share is a health signal.
-
-Metrics are off by default since ZeroTier 1.16.1. Enable them in `/var/lib/zerotier-one/local.conf` of the ZeroTier container and restart it:
-
-```json
-{ "settings": { "enableMetrics": true } }
-```
-
-ZeroTier's counters live in memory and reset on restart; Netmap stores daily deltas, so the 30-day charts fill up from the day you enable them.
-
-### 3. History and events
-
-History is kept in memory and saved to `HISTORY_FILE` atomically (temporary file, then rename), and on shutdown. It holds:
-
-- the last 90 latency samples per device, for the sparklines;
-- 24 hours of availability in 60 buckets of 24 minutes;
-- a 30-day latency histogram per device, so the median and 95th percentile can be compared with the previous week;
-- the latest events.
-
-Events come from comparing each poll with the previous one: disconnections, reconnections, direct ↔ relay changes, latency spikes (only on the rising edge) and access requests. Three or more devices dropping in the same poll become a single incident, because it is one problem, usually the hub's connection.
-
-Until history fills up, empty slots stay empty: the page never shows data it does not have.
-
-### 4. Privacy
-
-Everyone in the network can open the page, so:
-
-- the **ZTNET token** stays on the server; the browser only talks to Netmap;
-- **public IP addresses** of devices (`paths[].address`, `surfaceAddresses`) are used on the server to tell LAN from internet and are never sent to the browser: they reveal where someone connects from;
-- the page is **read-only**: no action in it changes the network.
-
-Every member does see the names and ZeroTier addresses of the other authorized members.
-
-### 5. Development
-
-```text
-server/src   TypeScript server: sources/ (ZTNET, ZeroTier), history/, snapshot.ts, http.ts
-app/         Flutter web app (Material 3 Expressive), English and Italian
-  lib/data     the API contract in Dart (mirrors shared/api.ts), live updates, the logic
-  lib/map      the map: the hub, a lane per state, layout and drawing
-  lib/pages    home, devices, activity, network
-  lib/l10n     translations and the glossary (GLOSSARY.md)
-shared/      the API contract (TypeScript), the server's source of truth
-mock/        fake ZTNET and ZeroTier service for development and tests
-```
-
-```bash
-npm run dev          # mock network + server on :8082 (serves app/build/web)
-npm run dev:web      # the app with hot reload on :8083, API proxied to :8082
-npm test             # server: unit and end-to-end tests
-npm run test:app     # app: unit, widget, accessibility and golden tests
-npm run check        # types (server) and flutter analyze (app)
-npm run lint
-npm run build        # dist/server.mjs + dist/web
-```
-
-The app is built with `flutter build web --wasm --no-web-resources-cdn` (see `scripts/build-web.mjs`): the browser gets WebAssembly where it can and JavaScript otherwise, and nothing is loaded from a CDN. Live data comes from `/api/stream` (Server-Sent Events), with `/api/nodes` polling as fallback.
-
-The screenshots above are drawn by the app itself in `app/test/readme`: after a visual change, `cd app && flutter test --update-goldens test/readme test/goldens` refreshes them and the golden tests.
-
-`node dist/server.mjs` runs the build anywhere with Node.js 22+. The Docker image is built by GitHub Actions on every push to `main` (`:latest`).
-
-**Releases** follow [Semantic Versioning](https://semver.org) and are listed in the [changelog](CHANGELOG.md). To publish one: set the version in `package.json` (`npm version X.Y.Z --no-git-tag-version`), add a section for it at the top of the changelog, commit, then push a `vX.Y.Z` tag: CI builds the `X.Y.Z` and `X.Y` images. The running version is shown in the app's `⋮` menu.
+One poll serves every open page, however many there are. The page talks to Netmap only.
 
 ---
 
-## Licence
+## Documentation
 
-The project is **BSD 3-Clause**, in [LICENSE](LICENSE). Bundled fonts: Roboto Flex and Roboto Mono, under the **SIL Open Font License 1.1** (`app/assets/fonts`), and Material Symbols, under the **Apache License 2.0**. Flutter and its packages keep their own licences, listed in the app's `assets/NOTICES`.
+- [Guide](doc/guide.md): settings, services, device names, what Netmap reads, what it keeps and what it never sends
+- [Building from source](doc/building.md): demo data, commands, layout of the code and releases
+- [CHANGELOG](CHANGELOG.md)
 
 ---
 
-*Developed by Alessandro Di Ronza*
+## License
+
+BSD-3-Clause ([LICENSE](LICENSE)). The app bundles fonts and packages under their own licenses. The [guide](doc/guide.md#licenses) lists them.
+
+ZeroTier and ZTNET belong to their respective owners. Netmap is not affiliated with them.
+
+If you like the app, you can support the work on [Patreon](https://www.patreon.com/cw/ales_drnz) or [Buy Me a Coffee](https://www.buymeacoffee.com/ales.drnz).
+
+<p><a href="https://ales-drnz.com"><picture><img src="imgs/figures/foot_author.svg" width="50%" alt="Alessandro Di Ronza"></picture></a><a href="https://claude.com/claude-code"><picture><img src="imgs/figures/foot_claude.svg" width="50%" alt="Made with Claude"></picture></a></p>

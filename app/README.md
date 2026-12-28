@@ -9,4 +9,4 @@ npm run dev:web    # from the repo root: hot reload on :8083, API proxied to the
 npm run test:app   # unit, widget, accessibility and golden tests
 ```
 
-See the [main README](../README.md#5-development) for the layout of the code and the other commands.
+See [Building from source](../doc/building.md) for the layout of the code and the other commands.
