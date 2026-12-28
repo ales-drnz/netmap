@@ -37,168 +37,298 @@ class DeviceDetail extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final net = ref.watch(networkProvider);
     final l = L.of(context);
-    final d = net?.byId(id);
-    if (net == null || d == null) return Text(l.devNone, style: AppText.section);
+    final d = net == null ? null : net.byId(id) ?? _hub(net, l);
+    if (net == null || d == null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: NoDevice(id)),
+          if (onClose != null) IconAction(icon: Symbols.close_rounded, tooltip: l.close, onPressed: onClose),
+        ],
+      );
+    }
     final n = d.node;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Blocks(
+    final history = _history(context, d, net);
+    final technical = _Technical(device: d, net: net);
+    // large text needs the room of a large cut
+    final from = TwoColumns.wideFrom * MediaQuery.textScalerOf(context).scale(1);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= from;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _Header(device: d, you: net.me?.id == d.id, onClose: onClose),
-            _Stats(d),
-            if (n.beats.any((b) => b != null))
-              ContentBox(
-                child: AvailabilityStrip(
-                  beats: n.beats,
-                  semanticLabel: n.uptime == null ? l.dtAvailability : l.dtAvailPct(l.pct(n.uptime!)),
-                ),
+            Blocks(
+              children: [
+                _Header(key: ValueKey(d.id), device: d, you: net.me?.id == d.id, wide: wide, onClose: onClose),
+                _Figures(device: d, wide: wide, now: net.now),
+                if (n.beats.any((b) => b != null))
+                  ContentBox(
+                    child: AvailabilityStrip(
+                      beats: n.beats,
+                      semanticLabel: n.uptime == null ? l.dtAvailability : l.dtAvailPct(l.pct(n.uptime!)),
+                    ),
+                  ),
+              ],
+            ),
+            // nothing measured: no empty column
+            if (history.isEmpty)
+              technical
+            else
+              TwoColumns(
+                from: from,
+                start: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: history),
+                end: technical,
               ),
           ],
-        ),
-        TwoColumns(
-          start: _History(device: d, net: net),
-          end: _Technical(device: d, net: net),
-        ),
-      ],
+        );
+      },
     );
+  }
+
+  /// The hub is not one of the devices, but it has its own page. It belongs to
+  /// nobody, and its latency from itself says nothing.
+  Device? _hub(NetworkView net, L l) {
+    final n = net.hub;
+    if (n == null || n.id != id) return null;
+    final d = toDevice(n, net.now);
+    return Device(node: n, owner: d.owner, ownerLabel: l.hub, type: d.type, state: d.state, active: d.active);
   }
 }
 
+/// No device for these words, or for this id.
+class NoDevice extends StatelessWidget {
+  const NoDevice(this.what, {super.key});
+  final String what;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Text(L.of(context).devNone, style: AppText.section),
+          if (what.isNotEmpty) Text(what, style: AppText.monoBody.copyWith(color: context.dim)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The device in the colours of its link.
 class _Header extends StatelessWidget {
-  const _Header({required this.device, required this.you, this.onClose});
+  const _Header({super.key, required this.device, required this.you, required this.wide, this.onClose});
   final Device device;
   final bool you;
+  final bool wide;
   final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
     final d = device;
-    final tone = context.links.of(d.status);
-    return ToneBlock(
-      color: tone.container,
-      foreground: tone.onContainer,
-      padding: const EdgeInsets.all(24),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 16,
-        children: [
-          ArrivingShape(deviceId: d.id, child: LinkShape.device(d, size: 88)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
+    final type = l.type(d.type);
+    final shape = ArrivingShape(deviceId: d.id, child: LinkShape.device(d, size: 88));
+    return SpringTo(
+      value: context.links.of(d.status),
+      spring: Motion.defaultEffects,
+      lerp: ToneSet.lerp,
+      builder: (context, tone, _) {
+        final words = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Text(d.name, style: wide ? AppText.deviceNameWide : AppText.deviceName),
+            Wrap(
+              spacing: 16,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Semantics(container: true, header: true, child: Text(d.name, style: AppText.deviceName)),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 4,
-                  children: [
-                    Text(l.status(d.status), style: AppText.title),
-                    Text(l.dtOwner(d.ownerLabel, l.type(d.type).toLowerCase()), style: AppText.lead),
-                    if (you) Tag(l.you, color: tone.onContainer, foreground: tone.container),
-                  ],
-                ),
+                Text(l.status(d.status), style: AppText.title),
+                Text(d.node.hub ? l.hub : l.dtOwner(d.ownerLabel, type.toLowerCase()), style: AppText.lead),
+                if (you) Tag(l.you, color: tone.onContainer, foreground: tone.container),
               ],
             ),
-          ),
-          if (onClose != null) IconAction(icon: Symbols.close_rounded, tooltip: l.close, onPressed: onClose),
-        ],
-      ),
+          ],
+        );
+        return Stack(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: ToneBlock(
+                color: tone.container,
+                foreground: tone.onContainer,
+                padding: EdgeInsets.all(wide ? 32 : 24),
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  label: '${l.deviceLabel(d, you: you)}, $type',
+                  excludeSemantics: true,
+                  child: wide
+                      ? Row(
+                          spacing: 24,
+                          children: [
+                            shape,
+                            Expanded(child: words),
+                            // under the button
+                            if (onClose != null) const SizedBox(width: 24),
+                          ],
+                        )
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [shape, words]),
+                ),
+              ),
+            ),
+            if (onClose != null)
+              PositionedDirectional(
+                top: 12,
+                end: 12,
+                child: IconAction(icon: Symbols.close_rounded, tooltip: l.close, foreground: tone.onContainer, onPressed: onClose),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-class _Stats extends StatelessWidget {
-  const _Stats(this.device);
+/// Two or three numbers side by side, or one above the other where their words
+/// would be cut (large text).
+class _Figures extends StatelessWidget {
+  const _Figures({required this.device, required this.wide, required this.now});
   final Device device;
+  final bool wide;
+  final int now;
 
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
     final d = device;
-    final n = d.node;
-    Widget stat(String label, Widget value) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppText.small.copyWith(color: context.colors.onSurfaceVariant)),
-        value,
-      ],
-    );
-    final seen = n.lastSeen;
-    return ContentBox(
-      child: Wrap(
-        spacing: 24,
-        runSpacing: 16,
-        children: [
-          if (d.median != null) stat(l.dtSpeed, Text('${l.latencyMs(d.median!.round())} ${l.dtTypical}', style: AppText.stat)),
-          stat(
-            l.dtLastSeen,
-            d.online || seen == null
-                ? Text(d.online ? l.dtNow : l.neverSeen, style: AppText.stat)
-                : ClockText((l, now) => l.ago(seen, now), style: AppText.stat),
-          ),
-          if (n.uptime != null) stat(l.dtAvailability, Text(l.pct(n.uptime!), style: AppText.stat)),
-        ],
+    final uptime = d.node.uptime;
+    final seen = d.online ? null : d.node.lastSeen;
+    final figures = <({String label, String value, String? note, int? since})>[
+      if (d.median != null) (label: l.dtSpeed, value: l.latencyMs(d.median!.round()), note: l.dtTypical, since: null),
+      (
+        label: l.dtLastSeen,
+        value: d.online
+            ? l.dtNow
+            : seen == null
+            ? l.neverSeen
+            : l.ago(seen, now),
+        note: null,
+        since: seen,
       ),
+      if (uptime != null) (label: l.dtAvailability, value: l.pct(uptime), note: null, since: null),
+    ];
+    final small = AppText.small.copyWith(height: 16 / 13, color: context.dim);
+    final large = wide ? AppText.statWide : AppText.stat;
+    final padding = wide ? const EdgeInsets.fromLTRB(24, 16, 24, 20) : const EdgeInsets.all(16);
+
+    Widget part(int i, Axis axis) {
+      final f = figures[i];
+      return Semantics(
+        container: true,
+        child: ToneBlock(
+          corners: segmentCorners(i, figures.length, axis: axis),
+          padding: padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            children: [
+              Text(f.label, style: small),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (f.since case final t?) ClockText((l, now) => l.ago(t, now), style: large) else Text(f.value, style: large),
+                  if (f.note != null) Text(f.note!, style: small.copyWith(height: 20 / 13)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room = (box.maxWidth - Gaps.segment * (figures.length - 1)) / figures.length - padding.horizontal;
+        final fits = figures.every((f) => _longestWord(context, f.label, small) <= room && _longestWord(context, f.value, large) <= room);
+        return fits
+            ? IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: Gaps.segment,
+                  children: [for (var i = 0; i < figures.length; i++) Expanded(child: part(i, Axis.horizontal))],
+                ),
+              )
+            : Blocks(gap: Gaps.segment, children: [for (var i = 0; i < figures.length; i++) part(i, Axis.vertical)]);
+      },
     );
+  }
+
+  double _longestWord(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.minIntrinsicWidth;
+    painter.dispose();
+    return width;
   }
 }
 
-/// Latency, packets and events.
-class _History extends StatelessWidget {
-  const _History({required this.device, required this.net});
-  final Device device;
-  final NetworkView net;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = L.of(context);
-    final n = device.node;
-    final lat = n.latency30;
-    final med = lat?.median ?? deviceMedian(n);
-    final traffic = n.traffic;
-    final events = net.snap.events.where((e) => e.id == n.id).take(6);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (numbers(n.spark).isNotEmpty) ...[
-          SectionHeader(l.dtLatency, trailing: lat?.p95 == null ? null : l.dtP95(lat!.p95!.round())),
-          ContentBox(
-            child: LatencyLine(
-              samples: n.spark,
-              median: deviceMedian(n),
-              previous: lat?.prevMedian,
-              semanticLabel: med == null ? l.dtLatency : '${l.dtLatency}, ${l.latencyMs(med.round())}',
+/// Latency, packets and events: the parts there is something to show in.
+List<Widget> _history(BuildContext context, Device device, NetworkView net) {
+  final l = L.of(context);
+  final n = device.node;
+  final lat = n.latency30;
+  final median = deviceMedian(n);
+  final traffic = n.traffic;
+  final events = net.snap.events.where((e) => e.id == n.id).take(6);
+  return [
+    if (median != null && !n.hub) ...[
+      SectionHeader(l.dtLatency, trailing: lat?.p95 == null ? null : l.dtP95(lat!.p95!.round())),
+      ContentBox(
+        child: LatencyLine(
+          samples: n.spark,
+          median: median,
+          previous: lat?.prevMedian,
+          semanticLabel: '${l.dtLatency}, ${l.latencyMs(median.round())}',
+        ),
+      ),
+    ],
+    if (traffic != null && traffic.packets > 0) ...[
+      SectionHeader(l.dtPackets),
+      ContentBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // the chart says it, with the word
+            ExcludeSemantics(
+              child: Text(l.compact(traffic.packets), style: AppText.stat.copyWith(height: 32 / 24)),
             ),
-          ),
-        ],
-        if (traffic != null) ...[
-          SectionHeader(l.dtPackets),
-          ContentBox(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l.compact(traffic.packets), style: AppText.stat),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(l.dtErrors(traffic.errors), style: AppText.body.copyWith(color: context.colors.onSurfaceVariant)),
-                ),
-                DailyBars(values: traffic.days, semanticLabel: l.dtPacketsTotal(l.compact(traffic.packets))),
-              ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(l.dtErrors(traffic.errors), style: AppText.body.copyWith(color: context.dim)),
             ),
-          ),
-        ],
-        if (events.isNotEmpty) ...[
-          SectionHeader(l.dtRecent),
-          SegmentedList(children: [for (final e in events) EventRow(event: e, inDevice: true)]),
-        ],
-      ],
-    );
-  }
+            DailyBars(values: traffic.days, semanticLabel: l.dtPacketsTotal(l.compact(traffic.packets))),
+          ],
+        ),
+      ),
+    ],
+    if (events.isNotEmpty) ...[
+      SectionHeader(l.dtRecent),
+      SegmentedList(children: [for (final e in events) EventRow(event: e, inDevice: true)]),
+    ],
+  ];
 }
 
 class _Technical extends StatelessWidget {
@@ -233,7 +363,11 @@ class _Technical extends StatelessWidget {
                 },
               ),
             if (n.paths != null) FactRow(label: l.dtPaths, value: l.dtPathsValue(n.paths!, n.pathsDead ?? 0, n.family ?? 4)),
-            if (device.online && idle != null) FactRow(label: l.dtLastPacket, value: l.ago(net.now - (idle * 1000).round(), net.now)),
+            if (device.online && idle != null)
+              FactRow(
+                label: l.dtLastPacket,
+                value: idle < 90 ? l.agoSeconds(idle.round()) : l.ago(net.now - (idle * 1000).round(), net.now),
+              ),
             if (n.since != null) FactRow(label: l.dtMemberFor, value: l.duration((net.now - n.since!) / 1000)),
             if (n.note != null || labels.isNotEmpty)
               FactRow(label: l.dtNote, value: n.note ?? labels, note: n.note == null || labels.isEmpty ? null : labels),
