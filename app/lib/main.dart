@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app/router.dart';
 import 'app/settings.dart';
-import 'app/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/document.dart';
+import 'theme/theme.dart';
 
 void main() {
   // real paths (/devices/…), not #/devices: links can be shared, and the
@@ -46,8 +46,7 @@ class _NetmapAppState extends ConsumerState<NetmapApp> {
     builder: (context, child) {
       // <html lang> follows the language on screen, for screen readers
       setDocumentLanguage(Localizations.localeOf(context).languageCode);
-      // nothing on screen animates: every change is instant
-      return MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!);
+      return FirstDraw(child: child!);
     },
   );
 }

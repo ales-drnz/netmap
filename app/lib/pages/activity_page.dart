@@ -1,19 +1,23 @@
 // What changed and when, by day. Devices that dropped in the same poll are
 // one incident ("3 devices dropped together"), with who below. Access
-// requests waiting for authorization come first, as one more group.
+// requests waiting for authorization come first, with how many they are.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app/theme.dart';
 import '../data/api.dart';
 import '../data/live.dart';
 import '../data/model.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/words.dart';
-import '../widgets/common.dart';
-import 'device_detail.dart';
+import '../theme/theme.dart';
+import '../widgets/event_row.dart';
+import '../widgets/filter_tiles.dart';
+import '../widgets/number_hero.dart';
+import '../widgets/page_frame.dart';
+import '../widgets/page_loading.dart';
+import '../widgets/section.dart';
+import '../widgets/segmented_list.dart';
 
 class ActivityPage extends ConsumerStatefulWidget {
   const ActivityPage({super.key, this.filter});
@@ -29,88 +33,91 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
   @override
   Widget build(BuildContext context) {
     final net = ref.watch(networkProvider);
-    final now = ref.watch(clockProvider);
     final l = L.of(context);
-    final c = context.colors;
-    final pending = net?.snap.pending ?? const <Pending>[];
+    if (net == null) return PageLoading(title: l.navActivity);
+    final pending = net.snap.pending;
     final waiting = {for (final p in pending) p.id};
-    final events = (net?.snap.events ?? const <NetEvent>[]).where(
-      (e) => (_filter == null || filterOf(e.kind) == _filter) && !(e.kind == EventKind.pending && waiting.contains(e.id)),
-    );
-    final days = eventsByDay(events);
-    final today = DateTime.fromMillisecondsSinceEpoch(now);
+    final events = net.snap.events.where((e) => !(e.kind == EventKind.pending && waiting.contains(e.id))).toList();
+    int count(EventFilter f) => events.where((e) => filterOf(e.kind) == f).length + (f == EventFilter.join ? pending.length : 0);
+    FilterTile<EventFilter?> tile(EventFilter f, String word) => (value: f, word: word, count: count(f), status: null);
+    final days = eventsByDay(events.where((e) => _filter == null || filterOf(e.kind) == _filter));
     final showPending = pending.isNotEmpty && (_filter == null || _filter == EventFilter.join);
-
-    final filters = [
-      (null, l.actAll),
-      (EventFilter.off, l.actOff),
-      (EventFilter.on, l.actOn),
-      (EventFilter.path, l.actPath),
-      (EventFilter.spike, l.actSpike),
-      (EventFilter.join, l.actJoin),
-    ];
-
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 8),
-      child: Semantics(
-        header: true,
-        child: Text(text, style: context.type.titleSmall?.copyWith(color: c.onSurfaceVariant)),
-      ),
-    );
 
     return PageFrame(
       title: l.navActivity,
-      readingWidth: 760,
-      slivers: [
-        SliverToBoxAdapter(
-          child: Semantics(
-            label: l.actFilter,
-            container: true,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+      pane: [
+        Blocks(
+          children: [
+            FilterTiles<EventFilter?>(
+              items: [
+                (value: null, word: l.actAll, count: events.length + pending.length, status: null),
+                tile(EventFilter.off, l.actOff),
+                tile(EventFilter.on, l.actOn),
+                tile(EventFilter.path, l.actPath),
+                tile(EventFilter.spike, l.actSpike),
+                tile(EventFilter.join, l.actJoin),
+              ],
+              value: _filter,
+              onChanged: (f) => setState(() => _filter = f),
+            ),
+            if (showPending) NumberHero(value: pending.length, label: l.actWaiting, rows: [for (final p in pending) _Waiting(p)]),
+          ],
+        ),
+      ],
+      content: [
+        if (days.isEmpty && !showPending)
+          Text(_filter == null ? l.noEvents : l.actEmptyFilter, style: AppText.section.copyWith(color: context.colors.onSurfaceVariant))
+        else
+          for (final (i, (day, es)) in days.indexed)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (f, label) in filters)
-                  ChoiceChip(label: Text(label), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),
+                SectionHeader(l.day(day, ref.watch(todayProvider)), style: AppText.section, first: i == 0),
+                SegmentedList(
+                  children: [
+                    for (final e in es)
+                      EventRow(event: e, onPressed: e.id != null && net.byId(e.id!) != null ? () => context.go('/devices/${e.id}') : null),
+                  ],
+                ),
+              ],
+            ),
+      ],
+    );
+  }
+}
+
+/// A request to enter the network: who, for how long, its id.
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.request);
+  final Pending request;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final p = request;
+    return Segment(
+      child: Row(
+        spacing: Gaps.row,
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.name ?? p.id, style: AppText.name),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    if (p.waitingSec != null) Text(l.actWaitingFor(l.duration(p.waitingSec!)), style: AppText.small),
+                    if (p.deauthorized) Text(l.revoked, style: AppText.smallStrong),
+                  ],
+                ),
               ],
             ),
           ),
-        ),
-        if (showPending) ...[
-          SliverToBoxAdapter(child: header('${l.actWaiting} · ${pending.length}')),
-          SliverList.builder(
-            itemCount: pending.length,
-            itemBuilder: (context, i) {
-              final p = pending[i];
-              final sub = [if (p.waitingSec != null) l.actWaitingFor(l.duration(p.waitingSec!)), if (p.deauthorized) l.revoked].join(' · ');
-              return ActivityRow(
-                icon: Symbols.person_add_rounded,
-                color: c.tertiary,
-                title: p.name ?? p.id,
-                sub: sub.isEmpty ? null : sub,
-                end: p.id,
-                endMono: true,
-              );
-            },
-          ),
+          Text(p.id, style: AppText.monoSmall),
         ],
-        if (days.isEmpty && !showPending)
-          SliverToBoxAdapter(child: EmptyNote(title: _filter == null ? l.noEvents : l.actEmptyFilter))
-        else
-          for (final (day, es) in days) ...[
-            SliverToBoxAdapter(child: header(l.day(day, today))),
-            SliverList.builder(
-              itemCount: es.length,
-              itemBuilder: (context, i) {
-                final e = es[i];
-                return InsetInk(
-                  onTap: e.id != null && net?.byId(e.id!) != null ? () => context.go('/devices/${e.id}') : null,
-                  child: EventRow(event: e, now: now),
-                );
-              },
-            ),
-          ],
-      ],
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
-// The API contract in Dart: the exact shape of what /api/nodes, /api/stream
-// and /api/whoami return. Mirrors shared/api.ts field by field (written by
-// hand, checked by test/api_test.dart against a real snapshot of the mock).
+// The API contract in Dart: what the pages read of /api/nodes, /api/stream and
+// /api/whoami. Mirrors shared/api.ts (written by hand, checked by
+// test/data/api_test.dart against a real snapshot of the mock); a field that no
+// page shows is left out.
 //
 // Every field the server may not know is nullable: "I don't know" and "no"
 // are different things, and the page must be able to tell them apart.
@@ -55,7 +56,7 @@ class Label {
 }
 
 class LatencyTrend {
-  const LatencyTrend({this.median, this.p95, this.prevMedian, this.trend, this.samples = 0});
+  const LatencyTrend({this.median, this.p95, this.prevMedian, this.trend});
   final double? median;
   final double? p95;
 
@@ -64,15 +65,9 @@ class LatencyTrend {
 
   /// recent median / previous median: > 1 means it got worse
   final double? trend;
-  final int samples;
 
-  factory LatencyTrend.fromJson(Json j) => LatencyTrend(
-    median: _dbl(j['median']),
-    p95: _dbl(j['p95']),
-    prevMedian: _dbl(j['prevMedian']),
-    trend: _dbl(j['trend']),
-    samples: _int(j['samples']) ?? 0,
-  );
+  factory LatencyTrend.fromJson(Json j) =>
+      LatencyTrend(median: _dbl(j['median']), p95: _dbl(j['p95']), prevMedian: _dbl(j['prevMedian']), trend: _dbl(j['trend']));
 }
 
 class NodeTraffic {
@@ -191,10 +186,9 @@ class NetNode {
 }
 
 class Pending {
-  const Pending({required this.id, this.name, this.since, this.waitingSec, this.deauthorized = false});
+  const Pending({required this.id, this.name, this.waitingSec, this.deauthorized = false});
   final String id;
   final String? name;
-  final int? since;
   final double? waitingSec;
 
   /// it was authorized and the authorization was revoked
@@ -203,7 +197,6 @@ class Pending {
   factory Pending.fromJson(Json j) => Pending(
     id: _str(j['id']) ?? '',
     name: _str(j['name']),
-    since: _int(j['since']),
     waitingSec: _dbl(j['waitingSec']),
     deauthorized: _bool(j['deauthorized']) ?? false,
   );
@@ -264,25 +257,11 @@ class Pool {
 
 /// network configuration as distributed by the controller
 class NetConfig {
-  const NetConfig({
-    this.routes = const [],
-    this.pools = const [],
-    this.dns,
-    this.private,
-    this.v6,
-    this.mtu,
-    this.broadcast,
-    this.multicastLimit,
-    this.creationTime,
-  });
+  const NetConfig({this.routes = const [], this.pools = const [], this.dns, this.private, this.creationTime});
   final List<Route> routes;
   final List<Pool> pools;
   final Dns? dns;
   final bool? private;
-  final List<String>? v6;
-  final int? mtu;
-  final bool? broadcast;
-  final int? multicastLimit;
   final int? creationTime;
 
   factory NetConfig.fromJson(Json j) => NetConfig(
@@ -290,10 +269,6 @@ class NetConfig {
     pools: _objs(j['pools'], Pool.fromJson),
     dns: _obj(j['dns']) == null ? null : Dns.fromJson(_obj(j['dns'])!),
     private: _bool(j['private']),
-    v6: j['v6'] is List ? _strings(j['v6']) : null,
-    mtu: _int(j['mtu']),
-    broadcast: _bool(j['broadcast']),
-    multicastLimit: _int(j['multicastLimit']),
     creationTime: _int(j['creationTime']),
   );
 }
@@ -330,54 +305,18 @@ class ZtStatus {
 
 /// the network as seen by the local node (/network)
 class ZtLocalNetwork {
-  const ZtLocalNetwork({
-    required this.status,
-    required this.statusLabel,
-    this.ok = false,
-    this.revision,
-    this.portError = 0,
-    this.device,
-    this.mtu,
-    this.bridge = false,
-    this.dns,
-    this.addresses = const [],
-    this.routes = const [],
-    this.allowManaged,
-    this.allowGlobal,
-    this.allowDefault,
-    this.allowDNS,
-  });
-  final String status;
-  final String statusLabel;
-  final bool ok;
-  final int? revision;
-  final int portError;
-  final String? device;
-  final int? mtu;
-  final bool bridge;
+  const ZtLocalNetwork({this.dns, this.addresses = const [], this.routes = const [], this.allowManaged, this.allowDNS});
   final Dns? dns;
   final List<String> addresses;
   final List<Route> routes;
   final bool? allowManaged;
-  final bool? allowGlobal;
-  final bool? allowDefault;
   final bool? allowDNS;
 
   factory ZtLocalNetwork.fromJson(Json j) => ZtLocalNetwork(
-    status: _str(j['status']) ?? '',
-    statusLabel: _str(j['statusLabel']) ?? '',
-    ok: _bool(j['ok']) ?? false,
-    revision: _int(j['revision']),
-    portError: _int(j['portError']) ?? 0,
-    device: _str(j['device']),
-    mtu: _int(j['mtu']),
-    bridge: _bool(j['bridge']) ?? false,
     dns: _obj(j['dns']) == null ? null : Dns.fromJson(_obj(j['dns'])!),
     addresses: _strings(j['addresses']),
     routes: _objs(j['routes'], Route.fromJson),
     allowManaged: _bool(j['allowManaged']),
-    allowGlobal: _bool(j['allowGlobal']),
-    allowDefault: _bool(j['allowDefault']),
     allowDNS: _bool(j['allowDNS']),
   );
 }
@@ -397,15 +336,8 @@ class NodeBytes {
   factory NodeBytes.fromJson(Json j) => NodeBytes(total: UdpTcp.fromJson(j), days: _objs(j['days'], UdpTcp.fromJson));
 }
 
-class ErrorCount {
-  const ErrorCount(this.type, this.count);
-  final String type;
-  final int count;
-  factory ErrorCount.fromJson(Json j) => ErrorCount(_str(j['type']) ?? '', _int(j['count']) ?? 0);
-}
-
 class Health {
-  const Health({this.zt, this.local, this.bytes, this.errors, this.localReason});
+  const Health({this.zt, this.local, this.bytes, this.localReason});
   final ZtStatus? zt;
   final ZtLocalNetwork? local;
 
@@ -416,13 +348,11 @@ class Health {
 
   /// null if metrics are disabled
   final NodeBytes? bytes;
-  final List<ErrorCount>? errors;
 
   factory Health.fromJson(Json j) => Health(
     zt: _obj(j['zt']) == null ? null : ZtStatus.fromJson(_obj(j['zt'])!),
     local: _obj(j['local']) == null ? null : ZtLocalNetwork.fromJson(_obj(j['local'])!),
     bytes: _obj(j['bytes']) == null ? null : NodeBytes.fromJson(_obj(j['bytes'])!),
-    errors: j['errors'] is List ? _objs(j['errors'], ErrorCount.fromJson) : null,
     localReason: _str(j['localReason']),
   );
 }
@@ -433,7 +363,6 @@ class QuickLink {
     required this.url,
     this.description,
     this.app,
-    this.host,
     this.color,
     this.up,
     this.ms,
@@ -449,8 +378,6 @@ class QuickLink {
   /// recommended app to use it with
   final String? app;
 
-  /// name of the member hosting it
-  final String? host;
   final String? color;
   // reachability check done by the server
   /// null = not checked yet
@@ -471,7 +398,6 @@ class QuickLink {
     url: _str(j['url']) ?? '',
     description: _str(j['description']),
     app: _str(j['app']),
-    host: _str(j['host']),
     color: _str(j['color']),
     up: _bool(j['up']),
     ms: _dbl(j['ms']),
@@ -488,7 +414,6 @@ class Snapshot {
     required this.networkName,
     this.net,
     this.links = const [],
-    this.total,
     this.pollSeconds,
     this.pending = const [],
     this.health,
@@ -504,7 +429,6 @@ class Snapshot {
   final String networkName;
   final NetConfig? net;
   final List<QuickLink> links;
-  final int? total;
   final int? pollSeconds;
   final List<Pending> pending;
   final Health? health;
@@ -519,7 +443,6 @@ class Snapshot {
     networkName: _str(j['networkName']) ?? '',
     net: _obj(j['net']) == null ? null : NetConfig.fromJson(_obj(j['net'])!),
     links: _objs(j['links'], QuickLink.fromJson),
-    total: _int(j['total']),
     pollSeconds: _int(j['pollSeconds']),
     pending: _objs(j['pending'], Pending.fromJson),
     health: _obj(j['health']) == null ? null : Health.fromJson(_obj(j['health'])!),

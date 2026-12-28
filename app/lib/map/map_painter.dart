@@ -9,9 +9,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:material_ui/material_ui.dart';
 
-import '../app/theme.dart';
+import '../theme/theme.dart';
 import '../data/model.dart';
-import '../widgets/link_glyph.dart';
+import '../widgets/link_shape.dart';
 import 'layout.dart';
 import 'shapes.dart';
 
@@ -20,14 +20,12 @@ class MapStyle {
   MapStyle(BuildContext context)
     : colors = context.colors,
       links = context.links,
-      text = context.type,
-      looks = {for (final s in LinkState.values) s: linkLook(context, s)},
-      lineColors = {for (final s in LinkState.values) s: linkColor(context, s)};
+      text = Theme.of(context).textTheme,
+      looks = {for (final s in LinkState.values) s: context.links.of(statusOf(s, active: true))};
   final ColorScheme colors;
   final LinkColors links;
   final TextTheme text;
-  final Map<LinkState, LinkLook> looks;
-  final Map<LinkState, Color> lineColors;
+  final Map<LinkState, ToneSet> looks;
 }
 
 class MapPainter extends CustomPainter {
@@ -130,13 +128,13 @@ class MapPainter extends CustomPainter {
   void _shape(Canvas canvas, MapShape s) {
     switch (s) {
       case MapDot(:final center, :final radius, :final state):
-        canvas.drawCircle(center, radius, Paint()..color = style.lineColors[state]!);
+        canvas.drawCircle(center, radius, Paint()..color = style.looks[state]!.mark);
       case MapLine(:final a, :final b, :final c1, :final c2, :final width, :final alpha, :final tone, :final state):
         final paint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
           ..strokeWidth = _px(width)
-          ..color = (state != null ? style.lineColors[state]! : _tone(tone)).withValues(alpha: alpha);
+          ..color = (state != null ? style.looks[state]!.mark : _tone(tone)).withValues(alpha: alpha);
         if (c1 == null || c2 == null) {
           canvas.drawLine(a, b, paint);
         } else {
@@ -169,7 +167,7 @@ class MapPainter extends CustomPainter {
           StateCount(:final rank, :final count) => '${rank < rankWords.length ? rankWords[rank] : ''} · $count',
         };
         final st = style.text.labelMedium!.copyWith(
-          color: state != null ? style.lineColors[state] : _tone(tone),
+          color: state != null ? style.looks[state]!.mark : _tone(tone),
           fontWeight: weight,
           fontSize: math.max(size, minScreen / scale),
         );
@@ -251,9 +249,9 @@ class MapPainter extends CustomPainter {
     }
 
     // inactive (more than 7 days): always there, dimmed; the name stays legible
-    canvas.drawCircle(Offset.zero, r, Paint()..color = d.active ? look.fill : look.fill.withValues(alpha: .45));
+    canvas.drawCircle(Offset.zero, r, Paint()..color = d.active ? look.mark : look.mark.withValues(alpha: .45));
 
-    if (_icons) _icon(canvas, deviceIcon(d.type), Offset.zero, 21, d.active ? look.on : look.on.withValues(alpha: .7));
+    if (_icons) _icon(canvas, deviceIcon(d.type), Offset.zero, 21, d.active ? look.onMark : look.onMark.withValues(alpha: .7));
 
     // relay and one-way get a small badge naming the state, the same size on
     // screen at any zoom (online and offline need none: their lane says it)
@@ -261,8 +259,8 @@ class MapPainter extends CustomPainter {
       final br = math.min(10.0, 7 / scale);
       final b = Offset(r * .78, r * .78);
       canvas.drawCircle(b, br + 1.5, Paint()..color = halo);
-      canvas.drawCircle(b, br, Paint()..color = look.stroke);
-      _icon(canvas, linkIcon(d.state), b, br * 1.4, c.surface);
+      canvas.drawCircle(b, br, Paint()..color = look.mark);
+      _icon(canvas, statusIcon(d.status), b, br * 1.4, c.surface);
     }
 
     if (d.id == meId && !underOwner) {

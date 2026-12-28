@@ -45,6 +45,21 @@ LinkState linkStateOf(NetNode n) {
   };
 }
 
+/// What a device shows, in the order used everywhere: lanes, filters, counts.
+/// The two direct links are one status, and a device not seen for a week has
+/// its own.
+enum DeviceStatus { direct, online, relay, oneWay, offline, inactive }
+
+DeviceStatus statusOf(LinkState link, {required bool active}) => !active
+    ? DeviceStatus.inactive
+    : switch (link) {
+        LinkState.atHome || LinkState.internet => DeviceStatus.direct,
+        LinkState.online => DeviceStatus.online,
+        LinkState.relay => DeviceStatus.relay,
+        LinkState.oneWay => DeviceStatus.oneWay,
+        LinkState.offline => DeviceStatus.offline,
+      };
+
 class Device {
   const Device({
     required this.node,
@@ -65,7 +80,7 @@ class Device {
   final DeviceType type;
   final LinkState state;
 
-  /// online, or seen within the last 7 days; inactive devices are shown dimmed
+  /// online, or seen within the last 7 days; the others are Inactive
   final bool active;
 
   /// last latency sample, only when online and direct
@@ -73,6 +88,8 @@ class Device {
 
   /// median of the recent samples, only when online and direct: the number to show
   final double? median;
+
+  DeviceStatus get status => statusOf(state, active: active);
 
   String get id => node.id;
   String get name => node.name;
@@ -102,11 +119,6 @@ class Person {
 
   /// sorted by name
   final List<Device> devices;
-
-  int get online => devices.where((d) => d.online).length;
-
-  /// a person whose devices are all inactive is shown dimmed as a whole
-  bool get active => devices.any((d) => d.active);
 }
 
 /// People, "you" first, then by number of devices, then by name.

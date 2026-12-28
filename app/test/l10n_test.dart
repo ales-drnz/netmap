@@ -51,4 +51,23 @@ void main() {
       }
     }
   });
+
+  test('every message is used, and none is asked for that is not there', () {
+    final code = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart') && !f.path.contains('app_localizations'))
+        .map((f) => f.readAsStringSync())
+        .join();
+    final words = RegExp(r'\b\w+\b').allMatches(code).map((m) => m[0]).toSet();
+    expect(en.keys.where((k) => !k.startsWith('@') && !words.contains(k)), isEmpty);
+  });
+
+  test('two pieces of data are separated by a comma', () {
+    for (final (lang, msgs) in [('it', it), ('en', en)]) {
+      for (final e in msgs.entries) {
+        expect(e.value, isNot(contains('·')), reason: '$lang ${e.key}');
+      }
+    }
+  });
 }

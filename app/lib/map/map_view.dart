@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/live.dart';
+import '../data/model.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/words.dart';
 import 'layout.dart';
@@ -305,17 +306,11 @@ class _MapViewState extends ConsumerState<MapView> {
                       hubName: net?.hub?.name,
                       youWord: l.you,
                       hubWord: l.hub,
-                      rankWords: [l.stateDirect, l.stateOnline, l.stateRelay, l.stateOneWay, l.stateOffline, l.stateInactive],
+                      rankWords: [for (final s in DeviceStatus.values) l.status(s)],
                       meId: net?.me?.id,
                       selectedId: selected,
                       focusVisible: _focusVisible,
-                      semanticLabel: (n) => [
-                        n.device.name,
-                        if (n.device.id == net?.me?.id) l.you,
-                        n.device.ownerLabel,
-                        l.state(n.device.state),
-                        if (!n.device.active) l.stateInactive,
-                      ].join(', '),
+                      semanticLabel: (n) => l.deviceLabel(n.device, you: n.device.id == net?.me?.id),
                       onTapNode: _open,
                     ),
                   ),

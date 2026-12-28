@@ -127,7 +127,8 @@ class LiveController extends Notifier<LiveState> {
 
 final liveProvider = NotifierProvider<LiveController, LiveState>(LiveController.new);
 
-/// Wall clock, ticking once a second ("updated 5 s ago", stale detection).
+/// Wall clock, ticking once a second. Pages do not watch it: only the small
+/// "5 min ago" texts do (ClockText), and what is worked out from it below.
 class Clock extends Notifier<int> {
   @override
   int build() {
@@ -139,9 +140,33 @@ class Clock extends Notifier<int> {
 
 final clockProvider = NotifierProvider<Clock, int>(Clock.new);
 
+/// What is worked out from the clock but changes rarely: [Ref] is worked out
+/// again only when [pick] gives something else. (Watching the clock from a
+/// provider would ask for a frame every second.)
+extension _Rarely on Ref {
+  int now(Object Function(int now) pick) {
+    final now = read(clockProvider);
+    final before = pick(now);
+    listen(clockProvider, (_, next) {
+      if (pick(next) != before) invalidateSelf();
+    });
+    return now;
+  }
+}
+
+/// Midnight at the start of today: changes once a day.
+final todayProvider = Provider<DateTime>((ref) {
+  DateTime day(int t) {
+    final d = DateTime.fromMillisecondsSinceEpoch(t);
+    return DateTime(d.year, d.month, d.day);
+  }
+
+  return day(ref.now(day));
+});
+
 /// Everything the pages need, derived once per snapshot.
 class NetworkView {
-  NetworkView(this.snap, WhoAmI? whoami, int now)
+  NetworkView(this.snap, WhoAmI? whoami, this.now)
     : hub = snap.nodes.where((n) => n.hub).firstOrNull,
       devices = snap.nodes.where((n) => !n.hub).map((n) => toDevice(n, now)).toList(),
       typical = stats.typicalLatency(snap.nodes),
@@ -153,6 +178,10 @@ class NetworkView {
   }
 
   final Snapshot snap;
+
+  /// when the snapshot arrived: the "now" of everything counted in hours or
+  /// days, so that a page changes with the data and not with the clock
+  final int now;
   final NetNode? hub;
 
   /// every device except the hub, active and inactive (filter with `active`)
@@ -178,7 +207,9 @@ final networkProvider = Provider<NetworkView?>((ref) {
   return snap == null ? null : NetworkView(snap, me, at == 0 ? DateTime.now().millisecondsSinceEpoch : at);
 });
 
+/// Worked out again when the data changes, and when it becomes too old.
 final verdictProvider = Provider<Verdict>((ref) {
   final live = ref.watch(liveProvider);
-  return verdict(snap: live.snap, receivedAt: live.receivedAt, now: ref.watch(clockProvider), offline: live.offline);
+  final now = ref.now((t) => isStale(receivedAt: live.receivedAt, pollSeconds: live.snap?.pollSeconds, now: t));
+  return verdict(snap: live.snap, receivedAt: live.receivedAt, now: now, offline: live.offline);
 });

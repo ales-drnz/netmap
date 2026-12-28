@@ -1,13 +1,20 @@
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:netmap/widgets/floating_toolbar.dart';
+import 'package:netmap/app/menu_panel.dart';
+import 'package:netmap/data/live.dart';
+import 'package:netmap/pages/activity_page.dart';
+import 'package:netmap/widgets/connected_group.dart';
+import 'package:netmap/widgets/nav_toolbar.dart';
 
 import 'harness.dart';
 
 void main() {
   noFlash();
+  menu();
   testWidgets('wide: the toolbar names every section', (t) async {
     await pumpApp(t);
     expect(find.text('Mappa'), findsOneWidget);
@@ -23,7 +30,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('Search by name, person or address'), findsOneWidget);
-    Finder inBar(String label) => find.descendant(of: find.byType(FloatingNavToolbar), matching: find.bySemanticsLabel(label));
+    Finder inBar(String label) => find.descendant(of: find.byType(NavToolbar), matching: find.bySemanticsLabel(label));
     expect(t.getSemantics(inBar('Devices')).flagsCollection.isSelected, Tristate.isTrue);
     expect(t.getSemantics(inBar('Map')).flagsCollection.isSelected, Tristate.isFalse);
     sem.dispose();
@@ -33,6 +40,61 @@ void main() {
     await pumpApp(t, size: const Size(390, 844));
     final y = t.getCenter(find.bySemanticsLabel('Navigazione principale')).dy;
     expect(y, greaterThan(700));
+  });
+}
+
+void menu() {
+  testWidgets('the menu: theme and language one tap away', (t) async {
+    for (final size in [const Size(1280, 800), const Size(390, 844)]) {
+      await pumpApp(t, size: size, locale: const Locale('en'));
+      await t.tap(find.bySemanticsLabel('More'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      final panel = find.byType(MenuPanel);
+      expect(panel, findsOneWidget);
+      for (final text in ['System', 'Light', 'Dark', 'Browser language', 'Italiano', 'English']) {
+        expect(find.descendant(of: panel, matching: find.text(text)), findsOneWidget);
+      }
+      expect(find.byType(ConnectedGroup<ThemeMode>), findsOneWidget);
+      // it does not cover the toolbar
+      expect(t.getRect(panel).overlaps(t.getRect(find.byType(NavToolbar))), isFalse);
+      // a tap outside closes it, and does nothing else
+      await t.tapAt(const Offset(5, 400));
+      await t.pump();
+      expect(panel, findsNothing);
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+      expect(t.binding.hasScheduledFrame, isFalse);
+    }
+  });
+
+  testWidgets('the menu by keyboard: Escape gives the focus back', (t) async {
+    await pumpApp(t, locale: const Locale('en'));
+    String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Semantics>()?.properties.label;
+    for (var i = 0; i < 20 && focused() != 'More'; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+    }
+    expect(focused(), 'More');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump();
+    await t.pump();
+    expect(find.byType(MenuPanel), findsOneWidget);
+    final inside = find.byType(MenuPanel).evaluate().single;
+    expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<MenuPanel>(), inside.widget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(find.byType(MenuPanel), findsNothing);
+    expect(focused(), 'More');
+  });
+
+  testWidgets('a second passes: the page is not drawn again', (t) async {
+    await pumpApp(t, location: '/activity');
+    final before = t.widget(find.byType(NavToolbar));
+    final page = find.byType(ActivityPage).evaluate().single;
+    (ProviderScope.containerOf(page).read(clockProvider.notifier) as FixedClock).at(fixtureNow + 1000);
+    await t.pump();
+    expect(t.widget(find.byType(NavToolbar)), same(before));
   });
 }
 
@@ -49,7 +111,7 @@ void noFlash() {
       ];
     }))!;
     final before = await sample();
-    await t.tap(find.descendant(of: find.byType(FloatingNavToolbar), matching: find.bySemanticsLabel('Devices')));
+    await t.tap(find.descendant(of: find.byType(NavToolbar), matching: find.bySemanticsLabel('Devices')));
     await t.pump(); // the route changes
     await t.pump(const Duration(milliseconds: 16)); // the new page's first frame
     final after = await sample();

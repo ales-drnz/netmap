@@ -11,16 +11,7 @@ enum Tone { surface, outline, outlineVariant, primary, onSurfaceVariant, surface
 
 /// How a device's state ranks on the map, one lane each: 0 direct,
 /// 1 online (path unknown), 2 relay, 3 no reply, 4 offline, 5 inactive.
-int stateRank(Device d) {
-  if (!d.active) return 5;
-  return switch (d.state) {
-    LinkState.atHome || LinkState.internet => 0,
-    LinkState.online => 1,
-    LinkState.relay => 2,
-    LinkState.oneWay => 3,
-    LinkState.offline => 4,
-  };
-}
+int stateRank(Device d) => d.status.index;
 
 /// the state a rank is drawn with (its colour)
 LinkState rankState(int rank) =>

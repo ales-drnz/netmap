@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:netmap/data/model.dart';
+import 'package:netmap/pages/device_detail.dart';
+import 'package:netmap/widgets/filter_tiles.dart';
 
 import 'harness.dart';
 
@@ -14,7 +17,7 @@ void main() {
     expect(find.text('bob-phone'), findsNothing);
 
     await t.enterText(find.byType(TextField).first, '');
-    await t.tap(find.widgetWithText(FilterChip, 'Tramite relay'));
+    await t.tap(find.descendant(of: find.byType(FilterTiles<DeviceStatus?>), matching: find.text('Tramite relay')));
     await t.pump();
     expect(find.text('frank-console'), findsOneWidget);
     expect(find.text('alice-pc'), findsNothing);
@@ -29,7 +32,10 @@ void main() {
   testWidgets('a device: link in the header, numbers, then its technical details, all shown', (t) async {
     await pumpApp(t, location: '/devices/0000000003');
     expect(find.text('alice-phone'), findsWidgets);
-    expect(find.textContaining('Tramite relay · telefono di Alice · Tu'), findsOneWidget);
+    final detail = find.byType(DeviceDetail);
+    for (final text in ['Tramite relay', 'telefono di Alice', 'Tu']) {
+      expect(find.descendant(of: detail, matching: find.text(text)), findsOneWidget);
+    }
     // no explanatory sentence, no "—" for unknown numbers
     expect(find.textContaining('strada diretta'), findsNothing);
     expect(find.text('—'), findsNothing);
@@ -48,41 +54,6 @@ void main() {
     // you (alice-phone) are shown on the right
     expect(find.text('ID nodo'), findsOneWidget);
     expect(find.textContaining('telefono di Alice'), findsOneWidget);
-  });
-
-  testWidgets('network: the address of the hub is not a fault when it differs from the pool', (t) async {
-    await pumpApp(t, size: const Size(1440, 2300), location: '/network');
-    final received = find.textContaining('ricevuto: 10.');
-    expect(received, findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.ancestor(of: received, matching: find.byType(Row)).first,
-        matching: find.byType(Icon),
-      ),
-      findsNothing,
-    );
-    expect(t.widget<Text>(received).style?.color, Theme.of(t.element(received)).colorScheme.onSurfaceVariant);
-  });
-
-  testWidgets('activity: requests waiting first, once, filter by kind', (t) async {
-    await pumpApp(t, location: '/activity');
-    expect(find.text('In attesa · 2'), findsOneWidget);
-    expect(find.text('guest-laptop'), findsOneWidget);
-    // the waiting requests are not repeated as events; the revoked one says so
-    expect(find.textContaining('guest-laptop'), findsOneWidget);
-    expect(find.textContaining('old-laptop'), findsOneWidget);
-    expect(find.textContaining('revocato'), findsOneWidget);
-    await t.tap(find.widgetWithText(ChoiceChip, 'Latenza alta'));
-    await t.pump();
-    expect(find.textContaining('Latenza alta su'), findsWidgets);
-    expect(find.textContaining('è andato offline'), findsNothing);
-    expect(find.text('In attesa · 2'), findsNothing);
-  });
-
-  testWidgets('activity: who dropped together is said, not behind a button', (t) async {
-    await pumpApp(t, location: '/activity');
-    await t.scrollUntilVisible(find.text('bob-tablet, carol2-pc, lab-pi'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.byType(TextButton), findsNothing);
   });
 
   testWidgets('search lives only in Devices: no global search', (t) async {

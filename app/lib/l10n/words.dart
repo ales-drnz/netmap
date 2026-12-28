@@ -1,5 +1,5 @@
 // Words for model values, in one place so every page uses the same name for
-// the same concept (see the glossary in data/model.dart).
+// the same concept (see GLOSSARY.md).
 import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import '../data/api.dart';
 import '../data/model.dart';
 import '../data/naming.dart';
-import '../data/status.dart';
 import 'app_localizations.dart';
 
 extension Words on L {
@@ -21,6 +20,21 @@ extension Words on L {
     LinkState.offline => stateOffline,
   };
 
+  /// the word of a lane, a filter, a device's second line
+  String status(DeviceStatus s) => switch (s) {
+    DeviceStatus.direct => stateDirect,
+    DeviceStatus.online => stateOnline,
+    DeviceStatus.relay => stateRelay,
+    DeviceStatus.oneWay => stateOneWay,
+    DeviceStatus.offline => stateOffline,
+    DeviceStatus.inactive => stateInactive,
+  };
+
+  /// a device in words, for screen readers: its name, whether it is yours,
+  /// whose it is, how it is connected
+  String deviceLabel(Device d, {bool you = false}) =>
+      [d.name, if (you) this.you, d.ownerLabel, state(d.state), if (!d.active) stateInactive].join(', ');
+
   /// "5 min ago" for an epoch-ms time, relative to [now]
   String ago(int t, int now) {
     final s = ((now - t) / 1000).clamp(0, double.infinity);
@@ -31,17 +45,6 @@ extension Words on L {
     final d = (s / 86400).round();
     return d == 1 ? agoYesterday : agoDays(d);
   }
-
-  String verdictText(Verdict v, int now) => switch (v.reason) {
-    Loading() => verdictLoading,
-    AllGood() => verdictOk,
-    Relayed(:final count) => verdictRelay(count),
-    TcpFallback() => verdictTcpFallback,
-    ForceTcp() => verdictForceTcp,
-    NetDrop(:final count) => count == null ? verdictNetDropMany : verdictNetDrop(count),
-    Stale(:final ztnet, :final ageSec) =>
-      ztnet ? verdictZtnetDown(ageSec == null ? '—' : ago(now - ageSec * 1000, now)) : verdictServerDown,
-  };
 }
 
 extension MoreWords on L {
@@ -55,6 +58,13 @@ extension MoreWords on L {
     DeviceType.console => typeConsole,
     DeviceType.iot => typeIot,
   };
+
+  /// "2 phones" as its number and its word
+  (String count, String word) typeCount(DeviceType t, int count) {
+    final text = devicesOfType(t.name, count);
+    final space = text.indexOf(' ');
+    return (text.substring(0, space), text.substring(space + 1));
+  }
 
   /// a length of time: "5 minutes", "3 hours", "2 days", "4 months"
   String duration(double seconds) {
@@ -111,6 +121,17 @@ extension MoreWords on L {
       // who dropped, by name
       EventKind.netdrop => (e.count == null ? evNetdropMany : evNetdrop(e.count!), e.detail),
     };
+  }
+
+  /// an event's sentence in pieces, the device's name marked
+  List<(String text, bool isName)> eventParts(NetEvent e) {
+    // a name can also be part of a word of the sentence: it is found by a mark
+    const mark = '\u0001';
+    final (sentence, _) = event(NetEvent(t: e.t, kind: e.kind, name: mark, count: e.count));
+    final name = e.name ?? someDevice;
+    return [
+      for (final (i, part) in sentence.split(mark).indexed) ...[if (i > 0) (name, true), if (part.isNotEmpty) (part, false)],
+    ];
   }
 
   /// why the hub's local ZeroTier service can't be read, in plain words

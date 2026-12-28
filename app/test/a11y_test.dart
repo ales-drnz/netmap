@@ -1,5 +1,5 @@
 // Accessibility guidelines from flutter_test on every page, both themes,
-// desktop and phone: tap targets ≥ 48 dp and labelled tap targets.
+// desktop, tablet and phone: tap targets ≥ 48 dp and labelled tap targets.
 //
 // Text contrast is checked in contrast_test.dart on the colour pairs
 // themselves: flutter_test's textContrastGuideline samples pixels and is made
@@ -13,7 +13,7 @@ import 'harness.dart';
 void main() {
   const pages = ['/', '/devices', '/devices/0000000003', '/activity', '/network'];
   for (final location in pages) {
-    for (final (name, size) in [('desktop', const Size(1280, 800)), ('phone', const Size(390, 844))]) {
+    for (final (name, size) in [('desktop', const Size(1280, 800)), ('tablet', const Size(820, 1180)), ('phone', const Size(390, 844))]) {
       for (final theme in [ThemeMode.light, ThemeMode.dark]) {
         testWidgets('a11y $location · $name · ${theme.name}', (t) async {
           final handle = t.ensureSemantics();

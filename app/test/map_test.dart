@@ -29,7 +29,7 @@ void main() {
     expect(find.byType(DevicesPage), findsNothing);
     expect(find.byType(DeviceDetail), findsOneWidget);
     expect(find.text('Dettagli tecnici'), findsOneWidget);
-    await t.tap(find.descendant(of: find.byType(DeviceDetail), matching: find.byTooltip('Chiudi')));
+    await t.tap(find.descendant(of: find.byType(DeviceDetail), matching: find.bySemanticsLabel('Chiudi')));
     await t.pump();
     expect(find.byType(DeviceDetail), findsNothing);
     sem.dispose();

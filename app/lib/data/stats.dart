@@ -11,9 +11,6 @@ const int hourMs = 60 * minuteMs;
 const int dayMs = 24 * hourMs;
 const int weekMs = 7 * dayMs;
 
-/// width of one `beats` bucket: 60 buckets cover 24 hours
-const int beatMs = dayMs ~/ 60;
-
 double? median(Iterable<double> xs) {
   final s = xs.toList()..sort();
   return s.isEmpty ? null : s[s.length >> 1];
@@ -59,6 +56,3 @@ int seqStep(double? v) {
   if (v >= .3) return 2;
   return 1;
 }
-
-/// start (epoch ms) of bucket 0 of a server series of [n] time-aligned buckets ending with the current one
-int seriesStart(int n, int bucketMs, int now) => (now ~/ bucketMs) * bucketMs - (n - 1) * bucketMs;

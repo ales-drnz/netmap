@@ -2,80 +2,82 @@
 // both themes: 4.5:1 for text, 3:1 for shapes, lines and icons.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:netmap/app/theme.dart';
+import 'package:netmap/data/model.dart';
+import 'package:netmap/theme/theme.dart';
 
 void main() {
-  dimmed();
   for (final b in Brightness.values) {
     final t = netmapTheme(b);
     final c = t.colorScheme;
     final l = t.extension<LinkColors>()!;
-    final surfaces = {
-      'surface': c.surface,
-      'surfaceContainerLow': c.surfaceContainerLow,
-      'surfaceContainer': c.surfaceContainer,
-      'surfaceContainerHigh': c.surfaceContainerHigh,
-      'surfaceContainerHighest': c.surfaceContainerHighest,
-    };
+    void check(double least, List<(String, Color, Color)> pairs) {
+      for (final (name, fg, bg) in pairs) {
+        expect(contrastRatio(fg, bg), greaterThanOrEqualTo(least), reason: name);
+      }
+    }
 
     group(b.name, () {
       test('text on surfaces ≥ 4.5', () {
-        for (final MapEntry(:key, :value) in surfaces.entries) {
-          for (final (name, fg) in [
-            ('onSurface', c.onSurface),
-            ('onSurfaceVariant', c.onSurfaceVariant),
-            ('primary', c.primary),
-            ('direct', l.direct.color),
-            ('relay', l.relay.color),
-            ('oneWay', l.oneWay.color),
-          ]) {
-            expect(contrastRatio(fg, value), greaterThanOrEqualTo(4.5), reason: '$name on $key');
-          }
+        for (final (name, bg) in [
+          ('surface', c.surface),
+          ('surfaceContainer', c.surfaceContainer),
+          ('surfaceContainerHigh', c.surfaceContainerHigh),
+        ]) {
+          check(4.5, [('onSurface on $name', c.onSurface, bg), ('onSurfaceVariant on $name', c.onSurfaceVariant, bg)]);
+        }
+        // the state's word in a row, "+12%", a service that does not answer
+        for (final (name, bg) in [('surface', c.surface), ('surfaceContainer', c.surfaceContainer)]) {
+          check(4.5, [
+            for (final s in DeviceStatus.values) ('the word of ${s.name} on $name', l.of(s).word, bg),
+            ('primary on $name', c.primary, bg),
+            ('error on $name', c.error, bg),
+          ]);
         }
       });
 
       test('text on containers ≥ 4.5', () {
-        for (final (name, fg, bg) in [
+        check(4.5, [
           ('onPrimary', c.onPrimary, c.primary),
           ('onPrimaryContainer', c.onPrimaryContainer, c.primaryContainer),
+          ('rows of NumberHero', c.onPrimaryContainer, heroRowColor),
+          ('the toolbar\'s pill', onToolbarPill, c.onPrimaryContainer),
           ('onSecondaryContainer', c.onSecondaryContainer, c.secondaryContainer),
-          ('onTertiaryContainer', c.onTertiaryContainer, c.tertiaryContainer),
-          ('onDirectContainer', l.direct.onContainer, l.direct.container),
-          // device icons on the flat state circles
-          ('onDirect', l.direct.onColor, l.direct.color),
-          ('onRelay', l.relay.onColor, l.relay.color),
-          ('onOneWay', l.oneWay.onColor, l.oneWay.color),
-          ('offline icon', c.onSurfaceVariant, c.outlineVariant),
-          ('onRelayContainer', l.relay.onContainer, l.relay.container),
-          ('onOneWayContainer', l.oneWay.onContainer, l.oneWay.container),
+          ('onErrorContainer', c.onErrorContainer, c.errorContainer),
           ('onInverseSurface', c.onInverseSurface, c.inverseSurface),
-        ]) {
-          expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5), reason: name);
-        }
+          for (final s in DeviceStatus.values) ('on the container of ${s.name}', l.of(s).onContainer, l.of(s).container),
+          // the address is written on the mark
+          for (final s in DeviceStatus.values)
+            if (s != DeviceStatus.inactive) ('on the mark of ${s.name}', l.of(s).onMark, l.of(s).mark),
+        ]);
       });
 
-      test('shapes and lines ≥ 3 against the map', () {
-        for (final (name, fg) in [
-          ('direct', l.direct.color),
-          ('relay', l.relay.color),
-          ('oneWay', l.oneWay.color),
-          ('outline', c.outline),
-          ('primary', c.primary),
-        ]) {
-          expect(contrastRatio(fg, c.surface), greaterThanOrEqualTo(3), reason: name);
-          expect(contrastRatio(fg, c.surfaceContainerHigh), greaterThanOrEqualTo(3), reason: '$name on boxes');
+      test('shapes, icons and lines ≥ 3', () {
+        for (final s in DeviceStatus.values) {
+          final tone = l.of(s);
+          check(3, [
+            ('icon in ${s.name}', tone.onMark, tone.mark),
+            ('${s.name} on surface', tone.mark, c.surface),
+            ('${s.name} on surfaceContainer', tone.mark, c.surfaceContainer),
+            ('${s.name} on a person\'s band', tone.mark, c.surfaceContainerHigh),
+            ('${s.name} on its container', tone.mark, tone.container),
+          ]);
         }
+        check(3, [
+          ('focus ring', c.primary, c.surface),
+          ('focus ring on the menu', c.primary, c.surfaceContainerHigh),
+          ('focus ring of the toolbar', c.onPrimaryContainer, c.primaryContainer),
+          ('chart line', c.primary, c.surfaceContainer),
+        ]);
       });
     });
   }
-}
 
-void dimmed() {
-  test('inactive devices: dimmed text still reads at AA', () {
-    for (final b in Brightness.values) {
-      final c = netmapTheme(b).colorScheme;
-      final dimmed = Color.alphaBlend(c.onSurfaceVariant.withValues(alpha: .8), c.surface);
-      expect(contrastRatio(dimmed, c.surface), greaterThanOrEqualTo(4.5), reason: b.name);
+  test('text on a colour the theme does not choose is black or white, whichever reads better', () {
+    expect(inkOn(const Color(0xFFFFE082)), Colors.black);
+    expect(inkOn(const Color(0xFF1A237E)), Colors.white);
+    for (var g = 0; g < 256; g += 15) {
+      final bg = Color.fromARGB(255, g, g, g);
+      expect(contrastRatio(inkOn(bg), bg), greaterThanOrEqualTo(4.5));
     }
   });
 }

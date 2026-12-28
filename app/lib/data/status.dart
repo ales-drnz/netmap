@@ -9,6 +9,7 @@
 //   4. some online devices go through a relay                                   → warn
 //   5. all good                                                                 → ok
 import 'api.dart';
+import 'model.dart';
 import 'stats.dart';
 
 enum Tone { ok, warn, danger, neutral }
@@ -21,10 +22,12 @@ class Loading extends Reason {
   const Loading();
 }
 
-/// [ztnet]: the server answers but ZTNET doesn't. [ageSec]: how old the data shown is.
+/// [ztnet]: the server answers but ZTNET doesn't. [since]: when the data shown
+/// was taken (epoch ms), [ageSec]: how old that was when this was worked out.
 class Stale extends Reason {
-  const Stale({required this.ztnet, this.ageSec, this.error});
+  const Stale({required this.ztnet, this.since, this.ageSec, this.error});
   final bool ztnet;
+  final int? since;
   final int? ageSec;
   final String? error;
 }
@@ -52,84 +55,52 @@ class AllGood extends Reason {
   const AllGood();
 }
 
+/// How many devices (the hub excluded) are in each status: the one count that
+/// lanes, filters and the Network page read.
 class Counts {
-  const Counts({
-    this.active = 0,
-    this.online = 0,
-    this.direct = 0,
-    this.atHome = 0,
-    this.internet = 0,
-    this.relay = 0,
-    this.oneWay = 0,
-    this.unknown = 0,
-    this.offline = 0,
-    this.inactive = 0,
-  });
+  const Counts(this._by, {this.atHome = 0, this.internet = 0});
+  final Map<DeviceStatus, int> _by;
 
-  /// devices (hub excluded) online or seen within 7 days
-  final int active;
-  final int online;
+  int of(DeviceStatus s) => _by[s] ?? 0;
 
-  /// online and direct (at home + over the internet + one-way, which still has a direct path)
-  final int direct;
+  /// the statuses some device is in, in order
+  Iterable<DeviceStatus> get present => DeviceStatus.values.where((s) => of(s) > 0);
+
+  int get total => _by.values.fold(0, (a, b) => a + b);
+
+  /// online or seen within 7 days
+  int get active => total - inactive;
+  int get online => active - offline;
+
+  /// with a direct path, in the hub's network or over the internet; the
+  /// one-way ones too, which still have it
+  int get direct => atHome + internet;
   final int atHome;
   final int internet;
-  final int relay;
-
-  /// one-way devices (also counted in [direct])
-  final int oneWay;
+  int get relay => of(DeviceStatus.relay);
+  int get oneWay => of(DeviceStatus.oneWay);
 
   /// online, but whether direct or relayed is unknown (no local ZeroTier data)
-  final int unknown;
+  int get unknown => of(DeviceStatus.online);
+  int get offline => of(DeviceStatus.offline);
 
-  /// active devices that are offline now
-  final int offline;
-
-  /// offline for more than 7 days (or never seen): not counted anywhere else
-  final int inactive;
+  /// offline for more than 7 days (or never seen)
+  int get inactive => of(DeviceStatus.inactive);
 }
 
 Counts countsOf(Iterable<NetNode> nodes, int now) {
-  var active = 0, online = 0, direct = 0, lan = 0, wan = 0, relay = 0, oneWay = 0, unknown = 0, offline = 0, inactive = 0;
+  final by = <DeviceStatus, int>{};
+  var lan = 0, wan = 0;
   for (final n in nodes) {
     if (n.hub) continue;
-    if (!isActive(n, now)) {
-      inactive++;
-      continue;
-    }
-    active++;
-    if (!n.online) {
-      offline++;
-    } else {
-      online++;
-      if (n.relayed) {
-        relay++;
-      } else if (n.link == null || n.link == Link.hub) {
-        // nothing says how it is connected: not counted as direct
-        unknown++;
-      } else {
-        direct++;
-        if (n.halfOpen) oneWay++;
-        if (n.link == Link.lan) {
-          lan++;
-        } else {
-          wan++;
-        }
-      }
+    final s = statusOf(linkStateOf(n), active: isActive(n, now));
+    by[s] = (by[s] ?? 0) + 1;
+    if (n.online && !n.relayed) {
+      if (n.link == Link.lan) lan++;
+      if (n.link == Link.wan) wan++;
     }
   }
-  return Counts(
-    active: active,
-    online: online,
-    direct: direct,
-    atHome: lan,
-    internet: wan,
-    relay: relay,
-    oneWay: oneWay,
-    unknown: unknown,
-    offline: offline,
-    inactive: inactive,
-  );
+  return Counts(by, atHome: lan, internet: wan);
 }
 
 class Verdict {
@@ -146,22 +117,31 @@ class Verdict {
 /// data older than this many polls (and at least a minute) counts as stale
 const _stalePolls = 3;
 const _staleMinSec = 60;
+const _defaultPoll = 20;
+
+/// Whether the last snapshot, received at [receivedAt], is too old to trust.
+bool isStale({required int receivedAt, required int? pollSeconds, required int now}) {
+  if (receivedAt <= 0) return false;
+  final polls = _stalePolls * (pollSeconds ?? _defaultPoll);
+  return now - receivedAt > 1000 * (polls > _staleMinSec ? polls : _staleMinSec);
+}
 
 Verdict verdict({required Snapshot? snap, required int receivedAt, required int now, required bool offline}) {
-  final pollSeconds = snap?.pollSeconds ?? 20;
+  final pollSeconds = snap?.pollSeconds ?? _defaultPoll;
   final ageSec = receivedAt > 0 ? ((now - receivedAt) / 1000).round().clamp(0, 1 << 31) : null;
   final counts = countsOf(snap?.nodes ?? const [], now);
   Verdict out(Tone tone, Reason r) => Verdict(tone: tone, reason: r, ageSec: ageSec, pollSeconds: pollSeconds, counts: counts);
 
   if (snap == null) return offline ? out(Tone.danger, const Stale(ztnet: false)) : out(Tone.neutral, const Loading());
 
-  final staleAfter = _stalePolls * pollSeconds > _staleMinSec ? _stalePolls * pollSeconds : _staleMinSec;
-  if (offline || (ageSec != null && ageSec > staleAfter)) return out(Tone.danger, Stale(ztnet: false, ageSec: ageSec));
+  if (offline || isStale(receivedAt: receivedAt, pollSeconds: pollSeconds, now: now)) {
+    return out(Tone.danger, Stale(ztnet: false, since: receivedAt > 0 ? receivedAt : null, ageSec: ageSec));
+  }
   if (snap.error != null) {
     // the server answers but serves the last good ZTNET data: its age is updatedAt
     final upd = snap.updatedAt;
     final age = upd == null ? null : ((now - upd) / 1000).round().clamp(0, 1 << 31);
-    return out(Tone.danger, Stale(ztnet: true, ageSec: age, error: snap.error));
+    return out(Tone.danger, Stale(ztnet: true, since: upd, ageSec: age, error: snap.error));
   }
 
   final drops = snap.events.where((e) => e.kind == EventKind.netdrop && now - e.t <= hourMs).toList()..sort((a, b) => b.t.compareTo(a.t));

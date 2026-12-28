@@ -17,7 +17,8 @@ void main() {
     expect(find.text('10.147.17.4'), findsOneWidget);
     // the legend counts what the map draws: the same words, with numbers
     expect(find.bySemanticsLabel('Diretto: 4'), findsOneWidget);
-    expect(find.bySemanticsLabel('Offline: 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Offline: 4'), findsOneWidget);
+    expect(find.bySemanticsLabel('Inattivo: 1'), findsOneWidget);
     // no reassurances or to-dos: just the facts
     expect(find.textContaining('Funziona tutto'), findsNothing);
     expect(find.textContaining('Aggiornato'), findsNothing);

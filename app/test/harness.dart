@@ -28,6 +28,7 @@ class FakeLive extends LiveController {
 class FixedClock extends Clock {
   @override
   int build() => fixtureNow;
+  void at(int ms) => state = ms;
 }
 
 class FixedTheme extends ThemeModeNotifier {

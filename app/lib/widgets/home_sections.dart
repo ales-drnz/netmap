@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app/theme.dart';
+import '../theme/theme.dart';
 import '../data/api.dart';
 import '../data/live.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/words.dart';
 import '../platform/open_url.dart';
-import 'common.dart';
+import 'section.dart';
+import 'segmented_list.dart';
 
 class ServicesSection extends ConsumerWidget {
   const ServicesSection({super.key});
@@ -18,14 +19,15 @@ class ServicesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(networkProvider.select((n) => n?.snap.links)) ?? const <QuickLink>[];
     if (links.isEmpty) return const SizedBox.shrink();
-    final now = ref.watch(clockProvider);
+    final now = ref.watch(networkProvider.select((n) => n?.now)) ?? 0;
     final l = L.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(header: true, child: Text(l.services, style: context.em.titleMedium)),
-        const SizedBox(height: 8),
-        for (final s in links) _ServiceRow(service: s, now: now),
+        SectionHeader(l.services),
+        SegmentedList(
+          children: [for (final s in links) _ServiceRow(service: s, now: now)],
+        ),
       ],
     );
   }
@@ -55,52 +57,41 @@ class _ServiceRow extends StatelessWidget {
       _ => null,
     };
     final tint = _color() ?? c.primary;
-    final onTint = ThemeData.estimateBrightnessForColor(tint) == Brightness.dark ? Colors.white : Colors.black;
-    return Tooltip(
-      excludeFromSemantics: true,
-      message: [s.url, if (s.app != null) l.svcApp(s.app!)].join('\n'),
-      child: Semantics(
-        button: true,
-        link: true,
-        // "Open Jellyfin", not just the name, when read aloud
-        label: [l.open, s.name, ?s.description, ?down].join(', '),
-        excludeSemantics: true,
-        child: InsetInk(
-          inset: 12,
-          onTap: () => openUrl(s.url),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Row(
+    final onTint = inkOn(tint);
+    return Segment(
+      onPressed: () => openUrl(s.url),
+      link: true,
+      tooltip: [s.url, if (s.app != null) l.svcApp(s.app!)].join('\n'),
+      // "Open Jellyfin", not just the name, when read aloud
+      label: [l.open, s.name, ?s.description, ?down].join(', '),
+      child: Row(
+        children: [
+          _ServiceIcon(service: s, tint: tint, onTint: onTint),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _ServiceIcon(service: s, tint: tint, onTint: onTint),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.name, style: context.type.titleSmall),
-                      if (s.description != null)
-                        Text(
-                          s.description!,
-                          style: context.type.bodySmall?.copyWith(color: c.onSurfaceVariant),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      if (down != null)
-                        Text(
-                          down,
-                          style: context.type.bodySmall?.copyWith(color: c.error, fontWeight: FontWeight.w600),
-                        ),
-                    ],
+                Text(s.name, style: AppText.name),
+                if (s.description != null)
+                  Text(
+                    s.description!,
+                    style: AppText.small.copyWith(color: c.onSurfaceVariant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                const SizedBox(width: 16),
-                Icon(Symbols.open_in_new_rounded, size: 20, color: c.onSurfaceVariant),
+                if (down != null)
+                  Text(
+                    down,
+                    style: AppText.small.copyWith(color: c.error, fontWeight: FontWeight.w600),
+                  ),
               ],
             ),
           ),
-        ),
+          const SizedBox(width: 16),
+          Icon(Symbols.open_in_new_rounded, size: 20, color: c.onSurfaceVariant),
+        ],
       ),
     );
   }
@@ -121,7 +112,7 @@ class _ServiceIcon extends StatelessWidget {
       height: 40,
       decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
       alignment: Alignment.center,
-      child: Text(service.name.isEmpty ? '?' : service.name[0].toUpperCase(), style: context.em.titleMedium.copyWith(color: onTint)),
+      child: Text(service.name.isEmpty ? '?' : service.name[0].toUpperCase(), style: AppText.title.copyWith(color: onTint)),
     );
     final icon = service.icon;
     if (icon == null) return letter;

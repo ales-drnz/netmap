@@ -22,6 +22,7 @@
     }
   },
   "close": "Close",
+  "clear": "Clear",
   "hello": "Hi {name}",
   "@hello": {
     "placeholders": {
@@ -31,16 +32,13 @@
     }
   },
   "stateDirect": "Direct",
+  "stateOnline": "Online",
   "stateRelay": "Through a relay",
   "stateOneWay": "No reply",
   "stateOffline": "Offline",
   "stateInactive": "Inactive",
   "you": "You",
   "hub": "Hub",
-  "meDirectTitle": "Direct",
-  "meRelayTitle": "Through a relay",
-  "meOneWayTitle": "No reply",
-  "meOfflineTitle": "Offline",
   "meUnknownTitle": "Unknown device",
   "loading": "Loading…",
   "copyMyAddress": "Copy my address",
@@ -86,30 +84,10 @@
       }
     }
   },
-  "verdictLoading": "Connecting…",
-  "verdictOk": "Everything works",
-  "verdictRelay": "{count, plural, =1{Works · 1 device through a relay} other{Works · {count} devices through a relay}}",
-  "@verdictRelay": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "verdictTcpFallback": "UDP is blocked: the network falls back to TCP",
-  "verdictForceTcp": "TCP relay is forced",
-  "verdictNetDrop": "{count, plural, =1{1 device dropped} other{{count} devices dropped together}}",
-  "@verdictNetDrop": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "verdictNetDropMany": "Several devices dropped together",
   "verdictServerDown": "Netmap isn't answering",
-  "verdictZtnetDown": "ZTNET isn't answering: data from {ago}",
-  "@verdictZtnetDown": {
+  "verdictZtnetDown": "ZTNET isn't answering",
+  "dataFrom": "data from {ago}",
+  "@dataFrom": {
     "placeholders": {
       "ago": {
         "type": "String"
@@ -122,7 +100,6 @@
   "zoomOut": "Zoom out",
   "zoomFit": "Show everything",
   "legend": "Legend",
-  "closeDetails": "Close",
   "latencyMs": "{ms} ms",
   "@latencyMs": {
     "placeholders": {
@@ -131,19 +108,22 @@
       }
     }
   },
-  "ownerOf": "{name}'s",
-  "@ownerOf": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "lastSeen": "seen {ago}",
   "@lastSeen": {
     "placeholders": {
       "ago": {
         "type": "String"
+      }
+    }
+  },
+  "onlineOf": "{online}/{total} online",
+  "@onlineOf": {
+    "placeholders": {
+      "online": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
       }
     }
   },
@@ -217,7 +197,7 @@
     }
   },
   "open": "Open",
-  "details": "Details",
+  "filter": "Filter",
   "someDevice": "a device",
   "evOffline": "{name} went offline",
   "@evOffline": {
@@ -282,7 +262,6 @@
   "actPath": "Link changes",
   "actSpike": "High latency",
   "actJoin": "Requests",
-  "actFilter": "Filter the activity",
   "actWaiting": "Waiting",
   "actWaitingFor": "for {d}",
   "@actWaitingFor": {
@@ -308,17 +287,10 @@
     }
   },
   "dtSpeed": "Speed",
+  "dtTypical": "typical",
   "dtLastSeen": "Last seen",
   "dtAvailability": "Availability, 24 hours",
   "dtNow": "now",
-  "dtSpeedMs": "{ms} ms typical",
-  "@dtSpeedMs": {
-    "placeholders": {
-      "ms": {
-        "type": "int"
-      }
-    }
-  },
   "dtAvailPct": "online {pct} of the last 24 hours",
   "@dtAvailPct": {
     "placeholders": {
@@ -340,7 +312,7 @@
     }
   },
   "dtPaths": "Paths",
-  "dtPathsValue": "{active} active · {dead} broken · IPv{family}",
+  "dtPathsValue": "{active} active, {dead} broken, IPv{family}",
   "@dtPathsValue": {
     "placeholders": {
       "active": {
@@ -355,19 +327,11 @@
     }
   },
   "dtLastPacket": "Last packet",
-  "dtSecondsAgo": "{n} s ago",
-  "@dtSecondsAgo": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "dtMemberFor": "In the network for",
   "dtNote": "Note",
   "dtLatency": "Latency over time",
-  "dtWeekPrev": "week before {ms} ms",
-  "@dtWeekPrev": {
+  "dtP95": "p95 {ms} ms",
+  "@dtP95": {
     "placeholders": {
       "ms": {
         "type": "int"
@@ -415,7 +379,7 @@
   "netService": "Service",
   "netOnline": "Online",
   "netNotOnline": "Not answering",
-  "netVersionPort": "{v} · port {port}",
+  "netVersionPort": "{v}, port {port}",
   "@netVersionPort": {
     "placeholders": {
       "v": {
@@ -437,7 +401,6 @@
   "netUnknown": "unknown",
   "netNoLocal": "The local ZeroTier service can't be queried",
   "netChain": "Configured, received, applied",
-  "netConfigured": "Configured",
   "netApplied": "Applied on {hub}",
   "@netApplied": {
     "placeholders": {
@@ -453,7 +416,6 @@
   "netNotReceived": "not received",
   "netNotApplied": "not applied",
   "netConsentOff": "not allowed on the hub",
-  "netYes": "yes",
   "netPerf": "Performance over time",
   "netOnlineNow": "Online now",
   "netTypical": "Typical latency",
@@ -468,7 +430,6 @@
     }
   },
   "netLatencyBy": "Latency by device",
-  "netAvailGrid": "Availability, 24 hours",
   "netRelays": "Through a relay",
   "netTraffic": "Network traffic, 30 days",
   "netTcpShare": "TCP share {pct}",
@@ -491,8 +452,6 @@
       }
     }
   },
-  "stateOnline": "Online",
-  "meOnlineTitle": "Online",
   "netLocalTokenUnreadable": "Netmap can't read ZeroTier's token: the file is readable only by root. Use the current image (it reads the token as root, then drops privileges) or set ZT_AUTHTOKEN.",
   "netLocalTokenMissing": "ZeroTier's token isn't there: mount the zerotier volume or set ZT_AUTHTOKEN.",
   "netLocalRefused": "The local ZeroTier service doesn't answer: Netmap must share the ZeroTier container's network (network_mode: service:zerotier).",
@@ -521,17 +480,6 @@
   "@chartPrevWeek": {
     "placeholders": {
       "v": {
-        "type": "int"
-      }
-    }
-  },
-  "dtMedianP95": "median {median} ms · p95 {p95} ms",
-  "@dtMedianP95": {
-    "placeholders": {
-      "median": {
-        "type": "int"
-      },
-      "p95": {
         "type": "int"
       }
     }

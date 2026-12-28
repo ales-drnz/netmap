@@ -9,7 +9,6 @@ environment:
   flutter: ">=3.47.0"
 
 dependencies:
-  cupertino_icons: ^2.0.0
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -22,7 +21,7 @@ dependencies:
   intl: ^0.20.3
   material_color_utilities: ^0.13.0
   material_symbols_icons: ^4.2960.0
-  material_ui: ^1.11.1
+  material_ui: ^1.14.0
   web: ^1.1.2
 
 dev_dependencies:
