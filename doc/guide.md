@@ -4,7 +4,7 @@ Netmap has four pages: **Map**, **Devices**, **Activity** and **Network**. The m
 
 ## <picture><img src="../imgs/figures/title_hub.svg" width="28" align="absmiddle" alt=""></picture> The map
 
-<picture><img src="../imgs/figures/big.webp" width="100%" alt="The map of a network with over two hundred devices: each one is a small shape without a name, in the lane of its state"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../imgs/figures/big_dark.webp"><img src="../imgs/figures/big.webp" width="100%" alt="The map of a network with over two hundred devices: each one is a small shape without a name, in the lane of its state"></picture>
 
 A line goes from the hub to a lane for each state. A lane starts with the count of its devices, and shows only when it has one. From top to bottom:
 
@@ -53,7 +53,7 @@ Netmap never calls a version outdated. It shows the newest one on the network be
 
 ## <picture><img src="../imgs/figures/title_lan.svg" width="28" align="absmiddle" alt=""></picture> Network
 
-<picture><img src="../imgs/figures/stats.webp" width="100%" alt="The whole Network page: the numbers of the network, configured, received and applied, the hub, the types of device, the versions, latency by device, availability, traffic and the devices through a relay"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../imgs/figures/stats_dark.webp"><img src="../imgs/figures/stats.webp" width="100%" alt="The whole Network page: the numbers of the network, configured, received and applied, the hub, the types of device, the versions, latency by device, availability, traffic and the devices through a relay"></picture>
 
 The page is about the network as a whole: how many devices are online, the typical latency and how it compares with the week before, the availability and the drops of the last 24 hours. Then come the health of the hub, the types of device, the versions, the latency of each device, their availability, the traffic and the devices through a relay.
 

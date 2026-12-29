@@ -43,15 +43,19 @@ void main() {
   });
 
   picture('overview');
+  picture('dark', theme: ThemeMode.dark); // the overview again, and the README's own picture of the dark theme
   picture('map', open: 'carol-pc');
+  picture('map_dark', open: 'carol-pc', theme: ThemeMode.dark);
   picture('devices', location: '/devices/0000000002');
+  picture('devices_dark', location: '/devices/0000000002', theme: ThemeMode.dark);
   picture('network', location: '/network');
+  picture('network_dark', location: '/network', theme: ThemeMode.dark);
   // the whole Network page
   picture('stats', size: const Size(1440, 2300), location: '/network');
+  picture('stats_dark', size: const Size(1440, 2300), location: '/network', theme: ThemeMode.dark);
   picture('phone', size: const Size(390, 844), corner: 32);
-  picture('dark', theme: ThemeMode.dark);
-  picture(
-    'big',
-    live: LiveState(snap: bigSnapshot(extra: 80), me: fixtureMe, receivedAt: fixtureNow - 3000),
-  );
+  picture('phone_dark', size: const Size(390, 844), corner: 32, theme: ThemeMode.dark);
+  final many = LiveState(snap: bigSnapshot(extra: 80), me: fixtureMe, receivedAt: fixtureNow - 3000);
+  picture('big', live: many);
+  picture('big_dark', live: many, theme: ThemeMode.dark);
 }
